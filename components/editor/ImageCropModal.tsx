@@ -8,7 +8,7 @@ export interface ImageCropModalProps {
   isOpen: boolean;
   src: string;
   alt?: string;
-  onApply: (croppedDataUrl: string) => void;
+  onApply: (croppedCanvas: HTMLCanvasElement) => void | Promise<void>;
   onCancel: () => void;
 }
 
@@ -278,12 +278,9 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
 
       ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
 
-      const isJpeg = src.startsWith("data:image/jpeg");
-      const isWebp = src.startsWith("data:image/webp");
-      const mime = isJpeg ? "image/jpeg" : isWebp ? "image/webp" : "image/png";
-
-      const croppedDataUrl = canvas.toDataURL(mime, 0.92);
-      onApply(croppedDataUrl);
+      // Verify canvas is not tainted before handing off for WebP compression
+      ctx.getImageData(0, 0, 1, 1);
+      void onApply(canvas);
     } catch (err) {
       console.error("Canvas crop error:", err);
       setErrorMessage(
@@ -419,7 +416,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
               ref={imgRef}
               src={src}
               alt={alt}
-              crossOrigin="anonymous"
+              crossOrigin={/^https?:/i.test(src) ? "anonymous" : undefined}
               onLoad={handleImageLoad}
               className="block max-w-full max-h-[60vh] w-auto h-auto object-contain pointer-events-none"
               draggable={false}

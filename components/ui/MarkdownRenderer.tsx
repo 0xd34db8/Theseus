@@ -7,6 +7,8 @@ import katex from "katex";
 import { parseYouTubeEmbedMeta, parseYouTubeUrl } from "@/lib/youtube";
 import { YouTubeEmbed } from "@/components/ui/YouTubeEmbed";
 import { sanitizeLatex } from "@/components/editor/MathNode";
+import { isAssetUri } from "@/lib/assets";
+import { useResolvedAssetUrl } from "@/components/editor/SyllabusAssetContext";
 
 interface MarkdownRendererProps {
   content: string;
@@ -82,6 +84,7 @@ function extractSafeAlign(attrs: Record<string, string>): string | null {
 function isSafeImageSrc(src: string): boolean {
   const cleaned = src.replace(/[\u0000-\u0020]+/g, "").trim();
   if (!cleaned) return false;
+  if (isAssetUri(cleaned)) return true;
   if (SAFE_DATA_IMAGE_REGEX.test(cleaned)) return true;
   return Boolean(defaultUrlTransform(cleaned));
 }
@@ -483,15 +486,57 @@ export function rehypeTheseusFormatting() {
 }
 
 function safeUrlTransform(url: string, key: string, node: any): string {
-  if (
-    key === "src" &&
-    node?.tagName === "img" &&
-    SAFE_DATA_IMAGE_REGEX.test(url.replace(/[\u0000-\u0020]+/g, "").trim())
-  ) {
-    return url;
+  if (key === "src" && node?.tagName === "img") {
+    const cleaned = url.replace(/[\u0000-\u0020]+/g, "").trim();
+    if (isAssetUri(cleaned) || SAFE_DATA_IMAGE_REGEX.test(cleaned)) {
+      return cleaned;
+    }
   }
   return defaultUrlTransform(url);
 }
+
+const ResolvedMarkdownImage: React.FC<{
+  src: string;
+  alt?: string;
+  width?: number | string;
+  align?: string;
+}> = ({ src, alt, width, align }) => {
+  const resolvedSrc = useResolvedAssetUrl(src);
+  const justifyClass =
+    align === "center"
+      ? "justify-center"
+      : align === "right"
+        ? "justify-end"
+        : "justify-start";
+
+  if (isAssetUri(src) && !resolvedSrc) {
+    return (
+      <div className={`w-full flex my-4 first:mt-0 last:mb-0 ${justifyClass}`}>
+        <div className="px-4 py-6 rounded-xl border border-border bg-subtle text-xs text-muted-foreground">
+          Loading image...
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`w-full flex my-4 first:mt-0 last:mb-0 ${justifyClass}`}>
+      <img
+        src={resolvedSrc || src}
+        alt={alt || "Image"}
+        style={
+          width
+            ? {
+                width: typeof width === "number" ? `${width}px` : width,
+                maxWidth: "100%",
+              }
+            : undefined
+        }
+        className="rounded-xl border border-border max-h-96 object-contain shadow-2xs"
+      />
+    </div>
+  );
+};
 
 const customComponents: Components = {
   h1: ({ children, style }) => (
@@ -699,28 +744,13 @@ const customComponents: Components = {
     }
     const align = props["data-align"] || props.align;
     const width = props.width;
-    const justifyClass =
-      align === "center"
-        ? "justify-center"
-        : align === "right"
-          ? "justify-end"
-          : "justify-start";
     return (
-      <div className={`w-full flex my-4 first:mt-0 last:mb-0 ${justifyClass}`}>
-        <img
-          src={src}
-          alt={alt || "Image"}
-          style={
-            width
-              ? {
-                  width: typeof width === "number" ? `${width}px` : width,
-                  maxWidth: "100%",
-                }
-              : undefined
-          }
-          className="rounded-xl border border-border max-h-96 object-contain shadow-2xs"
-        />
-      </div>
+      <ResolvedMarkdownImage
+        src={typeof src === "string" ? src : ""}
+        alt={alt}
+        width={width}
+        align={align}
+      />
     );
   },
 };

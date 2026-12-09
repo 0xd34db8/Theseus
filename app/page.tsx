@@ -8,23 +8,30 @@ import { RecentFileCard } from "@/components/home/RecentFileCard";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import {
   getSavedSyllabi,
-  saveSyllabus,
+  ingestSyllabus,
   setActiveSyllabusId,
   deleteSyllabus,
   restoreSyllabus,
   getApiKey,
   getAIConfig,
   cleanupUnusedDrafts,
+  setPendingToast,
 } from "@/lib/storage";
+import { importTheseusArchive } from "@/lib/archive";
 import {
   parseRawTextToSyllabus,
   createStarterSyllabus,
-  tryParseSyllabusJson,
+  tryParseSyllabusJsonWithFallback,
   detectAttemptedJsonOrTheseus,
 } from "@/lib/parser";
 import { formatSyllabusWithAI, getSyllabusTreePrompt } from "@/lib/ai";
 import { processSyllabusFile } from "@/lib/fileUtils";
-import { SyllabusData } from "@/types/syllabus";
+import {
+  DeletedSyllabusSnapshot,
+  StoredAssetRecord,
+  StoredNoteRecord,
+  SyllabusData,
+} from "@/types/syllabus";
 import { SliderToggle } from "@/components/ui/SliderToggle";
 import { TooltipBubble } from "@/components/ui/TooltipBubble";
 import { Toast } from "@/components/ui/Toast";
@@ -61,10 +68,8 @@ export default function HomePage() {
   };
 
   // Undo deletion state
-  const [lastDeletedSyllabus, setLastDeletedSyllabus] = useState<{
-    file: SyllabusData;
-    index: number;
-  } | null>(null);
+  const [lastDeletedSyllabus, setLastDeletedSyllabus] =
+    useState<DeletedSyllabusSnapshot | null>(null);
 
   useEffect(() => {
     document.title = "Theseus";
@@ -102,16 +107,39 @@ export default function HomePage() {
   isApiKeyModalOpenRef.current = isApiKeyModalOpen;
 
   useEffect(() => {
+    let cancelled = false;
     isProcessingPasteRef.current = false;
-    cleanupUnusedDrafts();
-    setSyllabi(getSavedSyllabi());
     setApiKey(getApiKey());
+    (async () => {
+      await cleanupUnusedDrafts();
+      const loaded = await getSavedSyllabi();
+      if (!cancelled) {
+        setSyllabi(loaded);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const openSyllabusInEditor = (syllabusData: SyllabusData) => {
-    const result = saveSyllabus(syllabusData);
+  const openSyllabusInEditor = async (
+    syllabusData: SyllabusData,
+    options?: {
+      notes?: StoredNoteRecord[];
+      assets?: StoredAssetRecord[];
+      fallbackToBarebonesOnFailure?: boolean;
+      warning?: string;
+    },
+  ) => {
+    setIsOpeningSyllabus(true);
+    const result = await ingestSyllabus(syllabusData, {
+      notes: options?.notes,
+      assets: options?.assets,
+      fallbackToBarebonesOnFailure: options?.fallbackToBarebonesOnFailure,
+    });
     if (!result.saved) {
       isProcessingPasteRef.current = false;
+      setIsOpeningSyllabus(false);
       showToast(
         result.error === "quota"
           ? "Storage full: could not save syllabus. Delete unused files or export a .theseus backup."
@@ -119,19 +147,26 @@ export default function HomePage() {
       );
       return;
     }
-    setIsOpeningSyllabus(true);
+    const notice = options?.warning || result.warning;
+    if (notice) {
+      setPendingToast(notice);
+    }
     setActiveSyllabusId(result.id);
     router.push("/edit");
   };
 
-  // Process pasted text: parses syllabus JSON, saves it, and opens the editor
+  // Process pasted text: parses full JSON (including notes/images when possible),
+  // falling back to barebones tree with a toast only if the full payload cannot be pasted.
   const processPastedText = (text: string): boolean => {
     if (!text || typeof text !== "string" || isProcessingPasteRef.current)
       return false;
-    const syllabusData = tryParseSyllabusJson(text);
-    if (syllabusData) {
+    const parsedResult = tryParseSyllabusJsonWithFallback(text);
+    if (parsedResult) {
       isProcessingPasteRef.current = true;
-      openSyllabusInEditor(syllabusData);
+      void openSyllabusInEditor(parsedResult.syllabus, {
+        fallbackToBarebonesOnFailure: true,
+        warning: parsedResult.warning,
+      });
       return true;
     }
 
@@ -245,27 +280,19 @@ export default function HomePage() {
     router.push("/edit");
   };
 
-  const handleDeleteSyllabus = (e: React.MouseEvent, id: string) => {
+  const handleDeleteSyllabus = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    const fileIndex = syllabi.findIndex((s) => s.id === id);
-    const deletedFile = syllabi.find((s) => s.id === id);
-    if (deletedFile) {
-      setLastDeletedSyllabus({
-        file: deletedFile,
-        index: fileIndex >= 0 ? fileIndex : 0,
-      });
+    const { remaining, deletedSnapshot } = await deleteSyllabus(id);
+    if (deletedSnapshot) {
+      setLastDeletedSyllabus(deletedSnapshot);
     }
-    const updated = deleteSyllabus(id);
-    setSyllabi(updated);
+    setSyllabi(remaining);
   };
 
-  const handleUndoDelete = (e: React.MouseEvent) => {
+  const handleUndoDelete = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!lastDeletedSyllabus) return;
-    const updated = restoreSyllabus(
-      lastDeletedSyllabus.file,
-      lastDeletedSyllabus.index,
-    );
+    const updated = await restoreSyllabus(lastDeletedSyllabus);
     setSyllabi(updated);
     setLastDeletedSyllabus(null);
   };
@@ -277,20 +304,39 @@ export default function HomePage() {
     const isTheseus = file.name.toLowerCase().endsWith(".theseus");
     const isJson = file.name.toLowerCase().endsWith(".json");
 
-    // Check if the uploaded file is JSON or .theseus format and open immediately
-    if (isTheseus || isJson) {
+    // 1. ZIP-only .theseus archive
+    if (isTheseus) {
+      try {
+        const archive = await importTheseusArchive(file, cleanName);
+        await openSyllabusInEditor(archive.syllabus, {
+          notes: archive.notes,
+          assets: archive.assets,
+        });
+        return;
+      } catch {
+        showToast("Invalid .theseus File");
+        setUploadedFile(null);
+        return;
+      }
+    }
+
+    // 2. JSON syllabus file
+    if (isJson) {
       try {
         const text = await file.text();
-        const parsedSyllabus = tryParseSyllabusJson(text, cleanName);
-        if (parsedSyllabus) {
-          openSyllabusInEditor(parsedSyllabus);
+        const parsedResult = tryParseSyllabusJsonWithFallback(text, cleanName);
+        if (parsedResult) {
+          await openSyllabusInEditor(parsedResult.syllabus, {
+            fallbackToBarebonesOnFailure: true,
+            warning: parsedResult.warning,
+          });
           return;
         }
-        showToast(isTheseus ? "Invalid .theseus File" : "Invalid JSON");
+        showToast("Invalid JSON");
         setUploadedFile(null);
         return;
       } catch {
-        showToast(isTheseus ? "Invalid .theseus File" : "Invalid JSON");
+        showToast("Invalid JSON");
         setUploadedFile(null);
         return;
       }
@@ -306,9 +352,15 @@ export default function HomePage() {
 
     // Direct check: if rawText is valid generated JSON, immediately open it without extra processing
     if (activeTab === "text" && rawText.trim()) {
-      const directJson = tryParseSyllabusJson(rawText.trim(), title);
-      if (directJson) {
-        openSyllabusInEditor(directJson);
+      const directResult = tryParseSyllabusJsonWithFallback(
+        rawText.trim(),
+        title,
+      );
+      if (directResult) {
+        await openSyllabusInEditor(directResult.syllabus, {
+          fallbackToBarebonesOnFailure: true,
+          warning: directResult.warning,
+        });
         return;
       }
 
@@ -336,6 +388,8 @@ export default function HomePage() {
 
     try {
       let resultSyllabus: SyllabusData | null = null;
+      let archiveNotes: StoredNoteRecord[] | undefined;
+      let archiveAssets: StoredAssetRecord[] | undefined;
 
       if (activeTab === "file") {
         if (uploadedFile) {
@@ -345,7 +399,11 @@ export default function HomePage() {
           setStatusMessage("Reading file contents...");
           const processed = await processSyllabusFile(uploadedFile);
 
-          if (processed.isJsonOrTheseus && processed.jsonData) {
+          if (processed.theseusArchive) {
+            resultSyllabus = processed.theseusArchive.syllabus;
+            archiveNotes = processed.theseusArchive.notes;
+            archiveAssets = processed.theseusArchive.assets;
+          } else if (processed.isJson && processed.jsonData) {
             resultSyllabus = {
               ...processed.jsonData,
               fileName: title,
@@ -414,7 +472,10 @@ export default function HomePage() {
       }
 
       if (resultSyllabus) {
-        openSyllabusInEditor(resultSyllabus);
+        await openSyllabusInEditor(resultSyllabus, {
+          notes: archiveNotes,
+          assets: archiveAssets,
+        });
       }
     } catch (err: any) {
       setErrorMessage(
@@ -708,7 +769,7 @@ export default function HomePage() {
                   type="button"
                   onClick={handleUndoDelete}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs text-accent hover:opacity-80 bg-accent-subtle border border-accent/30 rounded-lg transition-all cursor-pointer font-medium shadow-2xs animate-in fade-in zoom-in-95 duration-150 font-manrope"
-                  title={`Undo remove "${lastDeletedSyllabus.file.fileName}"`}
+                  title={`Undo remove "${lastDeletedSyllabus.syllabus.fileName}"`}
                 >
                   <Undo2 className="w-3.5 h-3.5" />
                   <span>Undo</span>

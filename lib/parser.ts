@@ -881,4 +881,105 @@ function extractFallbackTitles(text: string): any[] | null {
   return items.length > 0 ? items : null;
 }
 
+export interface ParsedSyllabusPasteResult {
+  syllabus: SyllabusData;
+  skippedNotesOrImages: boolean;
+  warning?: string;
+}
+
+function stripInlineNotesRecursive(items: SyllabusItem[]): SyllabusItem[] {
+  return items.map((item) => {
+    const { note: _omit, children, ...rest } = item;
+    return {
+      ...rest,
+      hasNote: false,
+      ...(children && children.length > 0
+        ? { children: stripInlineNotesRecursive(children) }
+        : {}),
+    };
+  });
+}
+
+function tryStrictJsonParse(rawInput: string): boolean {
+  const trimmed = rawInput.trim();
+  try {
+    JSON.parse(trimmed);
+    return true;
+  } catch {}
+  const fence = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  if (fence && fence[1]) {
+    try {
+      JSON.parse(fence[1].trim());
+      return true;
+    } catch {}
+  }
+  return false;
+}
+
+/**
+ * Parses pasted/uploaded syllabus JSON, keeping full notes and embedded images whenever possible.
+ * Only when the full payload cannot be parsed cleanly (e.g. truncated clipboard or oversized Base64),
+ * falls back to stripping images/notes to recover the barebones syllabus tree with a warning.
+ */
+export function tryParseSyllabusJsonWithFallback(
+  rawInput: string,
+  fallbackTitle?: string,
+): ParsedSyllabusPasteResult | null {
+  if (!rawInput || typeof rawInput !== "string") return null;
+  const trimmed = rawInput.trim();
+  if (!trimmed) return null;
+
+  const hasRawDataImages = /data:image\/[a-z0-9+.-]+;base64,/i.test(trimmed);
+  const hasRawNotes = /"note"\s*:\s*\{/i.test(trimmed);
+  const wasStrictlyValid = tryStrictJsonParse(trimmed);
+
+  // 1. Happy path: strict/valid JSON — parse everything intact
+  if (wasStrictlyValid) {
+    const full = tryParseSyllabusJson(trimmed, fallbackTitle);
+    if (full) {
+      return { syllabus: full, skippedNotesOrImages: false };
+    }
+  }
+
+  // 2. If non-strict and contains massive data:image Base64 strings, try stripping only images first
+  if (hasRawDataImages) {
+    const withoutImages = trimmed.replace(
+      /data:image\/[a-z0-9+.-]+;base64,[A-Za-z0-9+/=\s]*/gi,
+      "",
+    );
+    const parsedWithoutImages = tryParseSyllabusJson(
+      withoutImages,
+      fallbackTitle,
+    );
+    if (parsedWithoutImages) {
+      return {
+        syllabus: parsedWithoutImages,
+        skippedNotesOrImages: true,
+        warning:
+          "Imported syllabus — embedded images could not be pasted due to size or truncation.",
+      };
+    }
+  }
+
+  // 3. Fallback: try full tolerant parse (works for messy LLM tree JSON without warnings)
+  const tolerantFull = tryParseSyllabusJson(trimmed, fallbackTitle);
+  if (tolerantFull) {
+    if (hasRawNotes || hasRawDataImages) {
+      return {
+        syllabus: {
+          ...tolerantFull,
+          items: stripInlineNotesRecursive(tolerantFull.items),
+        },
+        skippedNotesOrImages: true,
+        warning:
+          "Imported syllabus tree only — notes/images could not be pasted due to size or truncation.",
+      };
+    }
+    return { syllabus: tolerantFull, skippedNotesOrImages: false };
+  }
+
+  return null;
+}
+
+
 

@@ -37,7 +37,7 @@
 ---
 
 > [!IMPORTANT]
-> **Client-Side & Model Agnostic**: Theseus operates entirely within the user's browser. API keys, course syllabi, and notes are stored locally in browser storage without third-party database dependencies. Users can connect any supported provider (Google Gemini, OpenAI, Anthropic Claude, OpenRouter, Groq, or custom OpenAI-compatible endpoints) or use the workflow completely offline.
+> **Client-Side, Local-First & Model Agnostic**: Theseus operates entirely within the user's browser without requiring accounts, logins, or external databases. Syllabi, topic notes, and compressed binary image assets are stored locally in browser **IndexedDB** (with lightweight UI preferences and API keys in `localStorage`). Users can connect any supported provider (Google Gemini, OpenAI, Anthropic Claude, OpenRouter, Groq, or custom OpenAI-compatible endpoints) or use the workflow completely offline.
 
 ---
 
@@ -101,7 +101,7 @@ Theseus eliminates this boundary by merging curriculum structure and topic notes
    Rather than allowing notes to accumulate into unstructured, monolithic files, Theseus encourages concise, topic-scoped documentation. Secondary details, problem sets, and derivations live in the topic's floating sub-sections drawer, keeping primary notes clean and high-yield.
 
 4. **Single Portable Workspace**:
-   The entire curriculum structure, progress metrics, topic notes, and supplementary comments persist together in a single `.theseus` file, providing a complete, self-contained study record that can be loaded or backed up at any time.
+   The entire curriculum structure, progress metrics, topic notes, supplementary comments, and compressed image assets pack together into a single ZIP-backed `.theseus` archive, providing a self-contained study record that scales to large courses and image-heavy notes without browser storage limits.
 
 ---
 
@@ -113,10 +113,10 @@ Theseus eliminates this boundary by merging curriculum structure and topic notes
   <img src="showcase/Homepage.png" alt="Theseus Homepage and Syllabus Ingestion" />
 </p>
 
-- Ingest course curricula from **PDF documents**, **Microsoft Word (`.docx`)**, **plain text (`.txt`)**, and native **`.theseus` / `.json`** files.
+- Ingest course curricula from **PDF documents**, **Microsoft Word (`.docx`)**, **plain text (`.txt`)**, **`.json`**, and native ZIP-based **`.theseus`** archives.
 - **Core Syllabus Only Filter**: Toggleable slider directive that excludes non-syllabus material (e.g., lab experiments, learning outcomes, textbook citations, and grading matrices) to focus exclusively on conceptual coursework.
 - **Non-verbatim Mode Toggle**: Switch between verbatim extraction and non-verbatim topic curation. By default (off / verbatim), AI extracts curriculum topics word-for-word with zero external knowledge or invented categories. When toggled on (non-verbatim), the AI is granted liberty to reorganize, add, and refine topics into structured learning paths.
-- **Instant Homepage Paste**: Paste generated JSON or `.theseus` data anywhere on the homepage (`Cmd+V` / `Ctrl+V`) to automatically parse the tree and launch the workspace.
+- **Instant Homepage Paste**: Paste LLM-generated syllabus JSON anywhere on the homepage (`Cmd+V` / `Ctrl+V`) to automatically parse and launch the workspace. When full note/image payloads fit, everything is imported (with inline images automatically compressed into IndexedDB assets); if a pasted payload is truncated or oversized, Theseus falls back to importing the barebones syllabus tree and surfaces a toast notice.
 
 ### Hierarchical Tree Viewer & Editor
 
@@ -155,8 +155,8 @@ Theseus eliminates this boundary by merging curriculum structure and topic notes
   - Alignment: Left, Center, Right, Justify.
   - Clear formatting.
 - **Media & Diagram Handling**:
-  - Drag-and-drop or local file upload for images.
-  - Notion-style floating embed pill when pasting image URLs.
+  - Drag-and-drop, clipboard paste, or image cropping with automatic client-side **WebP compression** (capped at 1920px width) stored as binary Blobs in IndexedDB and referenced via lightweight `theseus-asset://` URIs.
+  - Notion-style floating embed pill when pasting external image URLs.
   - Visual resize handles with alignment persistence serialized directly to Markdown.
   - Native diagram rendering and visual note attachments.
 
@@ -190,12 +190,13 @@ Theseus eliminates this boundary by merging curriculum structure and topic notes
 - **Two-in-One Action Buttons**: Every AI action can be outsourced by copying the system prompt
 - **External Web LLM Workflow**: Copy structured prompts for use with external chat interfaces (ChatGPT, Claude, Gemini web) without requiring an API key.
 
-### Portable File Format & Recent Files
+### Portable File Format, Local-First Storage & Recent Files
 
-- **Native `.theseus` Files**: Standardized JSON-based schema storing tree hierarchy, notes, sub-comments, and completion states.
+- **Normalized IndexedDB Persistence**: Syllabi, topic notes, and binary image assets live in three separate IndexedDB object stores (`syllabi`, `notes`, `assets`) inside `theseus_db`. Only the lightweight syllabus tree stays in memory, and only the currently selected topic's note is loaded (with an in-memory LRU cache) and written on autosave.
+- **ZIP-Backed `.theseus` Archives**: Exported `.theseus` files are standard ZIP containers (`fflate`) bundling `manifest.json`, `tree.json`, per-topic Markdown files (`notes/*.md`), optional sub-section comments (`notes/*.comments.json`), and raw binary WebP images (`assets/*`)—avoiding Base64 bloat and monolithic JSON parsing.
 - **Native File Dialog**: Integration with the browser File System Access API (`showSaveFilePicker`) for native save dialogs with automatic download fallback.
-- **Recent Files Dashboard**: Displays cached syllabi with real-time completion percentages and topic counts.
-- **Confirmation & Undo**: Delete confirmation dialog with an instant inline Undo action to restore accidentally removed syllabi.
+- **Recent Files Dashboard**: Loads lightweight syllabus metadata from IndexedDB with real-time completion percentages and topic counts—without hydrating note bodies or images.
+- **Confirmation & Undo**: Delete confirmation dialog with an instant inline Undo action that restores the syllabus along with all its notes and assets.
 
 ### Design System & Theme Engine
 
@@ -294,69 +295,76 @@ Theseus provides flexible AI options. Users can configure API credentials direct
 
 ## Keyboard Shortcuts
 
-| Shortcut           | Context            | Action                                                     |
-| :----------------- | :----------------- | :--------------------------------------------------------- |
-| `Cmd+V` / `Ctrl+V` | Homepage           | Instantly parse clipboard syllabus JSON and open workspace |
-| `Cmd+F` / `Ctrl+F` | Workspace / Fullscreen | Focus search for the active pane or open fullscreen note search |
-| `Cmd+S` / `Ctrl+S` | Workspace          | Export current syllabus as native `.theseus` file          |
-| `Cmd+Z` / `Ctrl+Z` | Syllabus Tree      | Undo structural tree change (preserves note content)       |
-| `Cmd+Y` / `Ctrl+Y` | Syllabus Tree      | Redo structural tree change (preserves note content)       |
-| `Cmd+Enter` / `Ctrl+Enter` | JSON Tree Editor | Apply valid JSON and return to visual tree              |
-| `Tab`              | JSON Tree Editor   | Insert 2-space indentation                                 |
-| `Cmd+B` / `Ctrl+B` | Note Editor        | Toggle bold formatting                                     |
-| `Cmd+I` / `Ctrl+I` | Note Editor        | Toggle italic formatting                                   |
-| `Cmd+U` / `Ctrl+U` | Note Editor        | Toggle underline formatting                                |
-| `Cmd+Shift+S`      | Note Editor        | Toggle strikethrough                                       |
-| `Cmd+Shift+9`      | Note Editor        | Toggle task checklist                                      |
-| `Cmd+Shift+L`      | Note Editor        | Align text left                                            |
-| `Cmd+Shift+E`      | Note Editor        | Align text center                                          |
-| `Cmd+Shift+R`      | Note Editor        | Align text right                                           |
-| `Cmd+Shift+J`      | Note Editor        | Align text justify                                         |
-| `Cmd+Enter`        | Subsections Drawer | Save and submit sub-section note                           |
-| `Esc`              | Editor / Modals    | Discard JSON edits / Dismiss innermost modal, popover, or drawer / Exit fullscreen |
-| Double-Click       | Syllabus Tree      | Rename topic in-place                                      |
-| Double-Click       | Subsections Drawer | Edit existing sub-section in-place                         |
+| Shortcut                   | Context                | Action                                                                             |
+| :------------------------- | :--------------------- | :--------------------------------------------------------------------------------- |
+| `Cmd+V` / `Ctrl+V`         | Homepage               | Instantly parse clipboard syllabus JSON and open workspace                         |
+| `Cmd+F` / `Ctrl+F`         | Workspace / Fullscreen | Focus search for the active pane or open fullscreen note search                    |
+| `Cmd+S` / `Ctrl+S`         | Workspace              | Export current syllabus as native `.theseus` file                                  |
+| `Cmd+Z` / `Ctrl+Z`         | Syllabus Tree          | Undo structural tree change (preserves note content)                               |
+| `Cmd+Y` / `Ctrl+Y`         | Syllabus Tree          | Redo structural tree change (preserves note content)                               |
+| `Cmd+Enter` / `Ctrl+Enter` | JSON Tree Editor       | Apply valid JSON and return to visual tree                                         |
+| `Tab`                      | JSON Tree Editor       | Insert 2-space indentation                                                         |
+| `Cmd+B` / `Ctrl+B`         | Note Editor            | Toggle bold formatting                                                             |
+| `Cmd+I` / `Ctrl+I`         | Note Editor            | Toggle italic formatting                                                           |
+| `Cmd+U` / `Ctrl+U`         | Note Editor            | Toggle underline formatting                                                        |
+| `Cmd+Shift+S`              | Note Editor            | Toggle strikethrough                                                               |
+| `Cmd+Shift+9`              | Note Editor            | Toggle task checklist                                                              |
+| `Cmd+Shift+L`              | Note Editor            | Align text left                                                                    |
+| `Cmd+Shift+E`              | Note Editor            | Align text center                                                                  |
+| `Cmd+Shift+R`              | Note Editor            | Align text right                                                                   |
+| `Cmd+Shift+J`              | Note Editor            | Align text justify                                                                 |
+| `Cmd+Enter`                | Subsections Drawer     | Save and submit sub-section note                                                   |
+| `Esc`                      | Editor / Modals        | Discard JSON edits / Dismiss innermost modal, popover, or drawer / Exit fullscreen |
+| Double-Click               | Syllabus Tree          | Rename topic in-place                                                              |
+| Double-Click               | Subsections Drawer     | Edit existing sub-section in-place                                                 |
 
 ---
 
-## <a id="data-schema-theseus"></a>Data Schema (.theseus)
+## <a id="data-schema-theseus"></a>Storage Architecture & `.theseus` Archive Format
 
-Files exported with the `.theseus` extension use standardized JSON preserving tree hierarchy, notes, sub-comments, and completion statuses:
+### Browser Storage (IndexedDB — `theseus_db`)
+
+Theseus follows an Excalidraw-style local-first architecture backed by IndexedDB so large syllabi and image-heavy notes persist locally without hitting `localStorage`'s ~5 MB ceiling:
+
+| Object Store | Key Path                | Stored Payload                                                                                                                                                                                          |
+| :----------- | :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `syllabi`    | `id`                    | Syllabus metadata + lightweight topic tree (`id`, `title`, `status`, `hasNote`, `isExpanded`, `children`). No note bodies or images.                                                                    |
+| `notes`      | `[syllabusId, topicId]` | Individual `TopicNote` records (`content` Markdown + optional `subComments`). Loaded on demand and saved independently per topic.                                                                       |
+| `assets`     | `[syllabusId, assetId]` | Content-hashed, WebP-compressed binary image `Blob`s (max 1920px width, deduplicated per syllabus). Referenced in Markdown via `theseus-asset://<assetId>` and resolved to `ObjectURL`s at render time. |
+
+Tiny preferences (theme, resizable pane width, active syllabus ID, and LLM API config) remain in `localStorage`.
+
+### Portable `.theseus` ZIP Archive
+
+Exported `.theseus` files are standard ZIP archives containing clean JSON, Markdown, and raw binary images (no Base64 inline bloat):
+
+```text
+Cloud_Architecture.theseus (ZIP)
+├── manifest.json                 # Archive format metadata, syllabus ID, fileName, lastModified
+├── tree.json                     # Lightweight hierarchical SyllabusItem[] tree (no inline notes)
+├── notes/
+│   ├── index.json                # Map of topicId -> { id, title, updatedAt, file, commentsFile? }
+│   ├── u-1.md                    # Clean Markdown note referencing assets/<hash>.webp
+│   └── u-1.comments.json         # Optional sub-section comments for the topic
+└── assets/
+    └── a1b2c3d4e5f6...webp       # Raw binary WebP (or SVG) assets referenced by active notes
+```
+
+Unreferenced assets and deleted topic notes are automatically pruned on export.
+
+### Barebones JSON Tree Schema (LLM Paste & Live JSON Editor)
+
+For external LLM syllabus generation (`Cmd+V` / `Ctrl+V` on the homepage) and the in-editor JSON Tree Editor, Theseus continues to accept and serialize clean, human-readable JSON:
 
 ```json
 {
-  "id": "syllabus-1793889893779",
-  "fileName": "Cloud Architecture",
-  "lastModified": "Just now",
+  "courseTitle": "Cloud Architecture",
   "items": [
     {
-      "id": "u-1",
       "title": "UNIT I: Cloud Foundations",
       "status": "done",
-      "hasNote": true,
-      "isExpanded": true,
-      "note": {
-        "id": "note-u-1",
-        "title": "UNIT I: Cloud Foundations",
-        "content": "### Overview\nKey architectural principles...",
-        "updatedAt": "10:30 AM",
-        "subComments": [
-          {
-            "id": "comment-1",
-            "author": "",
-            "timestamp": "Nov 05, 2026 at 10:32 AM",
-            "content": "Details on cold vs hot tiers..."
-          }
-        ]
-      },
       "children": [
-        {
-          "id": "u-1-1",
-          "title": "Virtual Private Cloud (VPC)",
-          "status": "partial",
-          "hasNote": false,
-          "isExpanded": true
-        }
+        { "title": "Virtual Private Cloud (VPC)", "status": "partial" }
       ]
     }
   ]
@@ -382,23 +390,29 @@ Theseus/
 │   │   ├── extensions.ts        # Modular TipTap extensions and markdown serializers
 │   │   ├── JsonTreeEditor.tsx   # Dual-mode live JSON tree editor with syntax highlighting
 │   │   ├── NoteEditor.tsx       # Main topic note editor with fullscreen and image embed
-│   │   ├── ResizableImage.tsx   # Resizable inline image node view for TipTap
+│   │   ├── ResizableImage.tsx   # Resizable inline image node view with asset URI resolution
 │   │   ├── StatusChip.tsx       # Footer progress breakdown chip and popover
 │   │   ├── SubsectionsDrawer.tsx# Topic supplementary notes and comments drawer
+│   │   ├── SyllabusAssetContext.tsx # Context and hook resolving theseus-asset:// URIs to ObjectURLs
 │   │   ├── SyllabusTree.tsx     # Hierarchical tree viewer with status controls
 │   │   ├── TopBar.tsx           # Workspace title bar and search controls
 │   │   └── TreeContextMenu.tsx  # Topic context popover menu
 │   ├── home/                    # Homepage sub-components (RecentFileCard)
 │   ├── layout/                  # Shared application header
 │   ├── modals/                  # Universal API key configuration modal
-│   └── ui/                      # Shared UI components (ThemeToggle, NoteIcon, etc.)
+│   └── ui/                      # Shared UI components (ThemeToggle, NoteIcon, MarkdownRenderer)
 ├── hooks/
-│   └── useTheme.ts              # React useSyncExternalStore theme hook
+│   ├── useResizablePane.ts      # Persisted split-pane resize state
+│   ├── useTheme.ts              # React useSyncExternalStore theme hook
+│   └── useTreeHistory.ts        # Lightweight structural undo/redo history for the syllabus tree
 ├── lib/
 │   ├── ai.ts                    # Universal LLM caller and parsing prompt templates
-│   ├── fileUtils.ts             # PDF, Word (.docx), and text document extractors
-│   ├── parser.ts                # JSON sanitizer, structure validator, fallback parser
-│   ├── storage.ts               # Local browser storage drivers for syllabi & config
+│   ├── archive.ts               # ZIP-based .theseus archive builder and unpacker (fflate)
+│   ├── assets.ts                # WebP compression, content hashing, and ObjectURL cache
+│   ├── db.ts                    # Normalized IndexedDB wrapper (syllabi, notes, assets stores)
+│   ├── fileUtils.ts             # PDF, Word (.docx), TXT, JSON, and .theseus extractors
+│   ├── parser.ts                # JSON sanitizer, tolerant parser, and paste fallback recovery
+│   ├── storage.ts               # Async IndexedDB storage drivers and syllabus ingestion pipeline
 │   ├── syllabusUtils.ts         # Tree traversal, stats calculation, and .theseus export
 │   └── theme.ts                 # Theme bootstrap script and storage observer
 ├── public/                      # Static branding assets and icons

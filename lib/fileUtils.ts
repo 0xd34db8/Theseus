@@ -1,29 +1,41 @@
 import mammoth from "mammoth";
+import {
+  importTheseusArchive,
+  type ImportedTheseusArchive,
+} from "./archive";
 
 export interface ProcessedFileInput {
   text?: string;
   pdfBase64?: string;
-  isJsonOrTheseus?: boolean;
+  isJson?: boolean;
   jsonData?: any;
+  theseusArchive?: ImportedTheseusArchive;
 }
 
 /**
  * Reads and extracts text or binary data from supported syllabus file formats
- * (PDF, Word .docx, TXT, JSON, .theseus)
+ * (PDF, Word .docx, TXT, JSON, ZIP-based .theseus)
  */
 export async function processSyllabusFile(
   file: File,
 ): Promise<ProcessedFileInput> {
   const name = file.name.toLowerCase();
+  const cleanName = file.name.replace(/\.[^/.]+$/, "");
 
-  // 1. Theseus or JSON syllabus format
-  if (name.endsWith(".theseus") || name.endsWith(".json")) {
+  // 1. Native ZIP-based .theseus archive
+  if (name.endsWith(".theseus")) {
+    const archive = await importTheseusArchive(file, cleanName);
+    return { theseusArchive: archive };
+  }
+
+  // 2. JSON syllabus file
+  if (name.endsWith(".json")) {
     const text = await file.text();
     try {
       const parsed = JSON.parse(text);
       if (parsed.items) {
         return {
-          isJsonOrTheseus: true,
+          isJson: true,
           jsonData: parsed,
         };
       }

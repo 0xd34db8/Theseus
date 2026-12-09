@@ -4,6 +4,7 @@ import markdownItFootnote from "markdown-it-footnote";
 import markdownItDeflist from "markdown-it-deflist";
 import { sanitizeLatex } from "../MathNode";
 import { parseYouTubeUrl } from "@/lib/youtube";
+import { isAssetUri } from "@/lib/assets";
 
 const DANGEROUS_TAGS = new Set([
   "script",
@@ -46,7 +47,10 @@ function isSafeUrl(raw: string, allowDataImage: boolean): boolean {
     return true;
   }
 
-  if (allowDataImage && SAFE_DATA_IMAGE_REGEX.test(cleaned)) {
+  if (
+    allowDataImage &&
+    (isAssetUri(cleaned) || SAFE_DATA_IMAGE_REGEX.test(cleaned))
+  ) {
     return true;
   }
 
@@ -148,6 +152,10 @@ export function sanitizeParsedDOM(root: HTMLElement): void {
         const allowDataImage = tag === "img";
         if (!isSafeUrl(val, allowDataImage)) {
           el.removeAttribute(attr.name);
+        } else if (tag === "img" && name === "src" && isAssetUri(val.trim())) {
+          // Move custom asset URIs off `src` so the browser never attempts a network fetch before React resolves them
+          el.setAttribute("data-asset-src", val.trim());
+          el.removeAttribute("src");
         }
         continue;
       }

@@ -273,7 +273,7 @@ export function addItemToTree(
 }
 
 /**
- * Exports syllabus data to a local .theseus file.
+ * Exports syllabus data (tree + notes + binary image assets) to a local ZIP-based .theseus file.
  * Uses native showSaveFilePicker dialog when available to prompt user,
  * and falls back to browser file download.
  */
@@ -282,12 +282,13 @@ export async function exportSyllabusAsFile(
 ): Promise<void> {
   if (typeof window === "undefined") return;
 
+  const { buildTheseusArchiveBlob } = await import("./archive");
   const safeTitle = (syllabus.fileName || "syllabus")
     .trim()
     .replace(/[^a-zA-Z0-9_\-\s]/g, "")
     .replace(/\s+/g, "_");
   const fileName = `${safeTitle}.theseus`;
-  const dataStr = JSON.stringify(syllabus, null, 2);
+  const archiveBlob = await buildTheseusArchiveBlob(syllabus);
 
   // Modern browser File System Access API: prompts native Save File dialog
   if ("showSaveFilePicker" in window) {
@@ -296,15 +297,15 @@ export async function exportSyllabusAsFile(
         suggestedName: fileName,
         types: [
           {
-            description: "Theseus Syllabus File (*.theseus)",
+            description: "Theseus Syllabus Archive (*.theseus)",
             accept: {
-              "application/json": [".theseus", ".json"],
+              "application/zip": [".theseus"],
             },
           },
         ],
       });
       const writable = await handle.createWritable();
-      await writable.write(dataStr);
+      await writable.write(archiveBlob);
       await writable.close();
       return;
     } catch (err: any) {
@@ -317,8 +318,7 @@ export async function exportSyllabusAsFile(
   }
 
   // Fallback download trigger
-  const blob = new Blob([dataStr], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(archiveBlob);
   const link = document.createElement("a");
   link.download = fileName;
   link.href = url;

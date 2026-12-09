@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { SyllabusItem, TopicNote, TopicStatus } from "@/types/syllabus";
+import { SyllabusItem, TopicStatus } from "@/types/syllabus";
 
 interface TreeSnapshotNode {
   id: string;
@@ -7,7 +7,6 @@ interface TreeSnapshotNode {
   status: TopicStatus;
   isExpanded?: boolean;
   hasNote?: boolean;
-  note?: TopicNote;
   children?: TreeSnapshotNode[];
 }
 
@@ -18,52 +17,30 @@ function extractTreeSnapshot(items: SyllabusItem[]): TreeSnapshotNode[] {
     status: it.status,
     isExpanded: it.isExpanded,
     hasNote: it.hasNote,
-    note: it.note,
     children: it.children ? extractTreeSnapshot(it.children) : undefined,
   }));
 }
 
 export function restoreTreeFromSnapshot(
   snapshot: TreeSnapshotNode[],
-  currentItems: SyllabusItem[],
 ): SyllabusItem[] {
-  const notesMap = new Map<string, { note?: TopicNote; hasNote: boolean }>();
-  function collect(items: SyllabusItem[]) {
-    for (const it of items) {
-      if (it.note || it.hasNote) {
-        notesMap.set(it.id, { note: it.note, hasNote: it.hasNote });
-      }
-      if (it.children) collect(it.children);
-    }
-  }
-  collect(currentItems);
-
   function apply(nodes: TreeSnapshotNode[]): SyllabusItem[] {
-    return nodes.map((n) => {
-      const snapshotHasNote = Boolean(n.hasNote);
-      // Keep the latest note edits for topics that retain hasNote: true in the snapshot,
-      // while honoring hasNote: false so undoing "Create Note" and redoing "Remove Note" work.
-      const currentSaved = notesMap.get(n.id);
-      const hasNote = snapshotHasNote;
-      const note = snapshotHasNote ? (currentSaved?.note ?? n.note) : undefined;
-
-      return {
-        id: n.id,
-        title: n.title,
-        status: n.status,
-        isExpanded: n.isExpanded ?? true,
-        hasNote,
-        note,
-        children: n.children ? apply(n.children) : undefined,
-      };
-    });
+    return nodes.map((n) => ({
+      id: n.id,
+      title: n.title,
+      status: n.status,
+      isExpanded: n.isExpanded ?? true,
+      hasNote: Boolean(n.hasNote),
+      children: n.children ? apply(n.children) : undefined,
+    }));
   }
 
   return apply(snapshot);
 }
 
 /**
- * Manages structural undo/redo history for the syllabus tree while preserving note content.
+ * Manages lightweight structural undo/redo history for the syllabus tree.
+ * Topic notes are stored separately in IndexedDB and remain preserved by topic ID.
  */
 export function useTreeHistory(
   onApplyItems: (restoredItems: SyllabusItem[]) => void,
@@ -83,7 +60,7 @@ export function useTreeHistory(
       const [prevSnapshot, ...remainingPast] = historyPast;
       setHistoryFuture((prev) => [extractTreeSnapshot(currentItems), ...prev]);
       setHistoryPast(remainingPast);
-      onApplyItems(restoreTreeFromSnapshot(prevSnapshot, currentItems));
+      onApplyItems(restoreTreeFromSnapshot(prevSnapshot));
     },
     [historyPast, onApplyItems],
   );
@@ -94,7 +71,7 @@ export function useTreeHistory(
       const [nextSnapshot, ...remainingFuture] = historyFuture;
       setHistoryPast((prev) => [extractTreeSnapshot(currentItems), ...prev]);
       setHistoryFuture(remainingFuture);
-      onApplyItems(restoreTreeFromSnapshot(nextSnapshot, currentItems));
+      onApplyItems(restoreTreeFromSnapshot(nextSnapshot));
     },
     [historyFuture, onApplyItems],
   );

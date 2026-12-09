@@ -12,12 +12,14 @@ import { EditorToolbar } from "./EditorToolbar";
 
 interface SubsectionsDrawerProps {
   selectedTopic: SyllabusItem;
+  activeNote: TopicNote | null;
   onSaveNote: (topicId: string, note: TopicNote) => void;
   onClose: () => void;
 }
 
 export const SubsectionsDrawer: React.FC<SubsectionsDrawerProps> = ({
   selectedTopic,
+  activeNote,
   onSaveNote,
   onClose,
 }) => {
@@ -25,7 +27,7 @@ export const SubsectionsDrawer: React.FC<SubsectionsDrawerProps> = ({
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
 
   const popoverRef = useRef<HTMLDivElement>(null);
-  const subComments: NoteComment[] = selectedTopic.note?.subComments || [];
+  const subComments: NoteComment[] = activeNote?.subComments || [];
 
   // Close on Escape key only if no inner modal/control/input handled it first
   useEffect(() => {
@@ -101,7 +103,10 @@ export const SubsectionsDrawer: React.FC<SubsectionsDrawerProps> = ({
 
     onSaveNote(
       selectedTopic.id,
-      buildTopicNote(selectedTopic, { subComments: updatedSubComments }),
+      buildTopicNote(
+        { id: selectedTopic.id, title: selectedTopic.title, note: activeNote || undefined },
+        { subComments: updatedSubComments },
+      ),
     );
     editor.commands.setContent("");
     setEditingCommentId(null);
@@ -195,7 +200,10 @@ export const SubsectionsDrawer: React.FC<SubsectionsDrawerProps> = ({
     const updatedSubComments = subComments.filter((c) => c.id !== commentId);
     onSaveNote(
       selectedTopic.id,
-      buildTopicNote(selectedTopic, { subComments: updatedSubComments }),
+      buildTopicNote(
+        { id: selectedTopic.id, title: selectedTopic.title, note: activeNote || undefined },
+        { subComments: updatedSubComments },
+      ),
     );
   };
 

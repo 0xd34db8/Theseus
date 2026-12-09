@@ -9,6 +9,7 @@ import { SubsectionsDrawer } from "./SubsectionsDrawer";
 export interface EditorFooterProps {
   items: SyllabusItem[];
   selectedTopic: SyllabusItem | null;
+  activeNote: TopicNote | null;
   mobileTab: "tree" | "editor";
   onSelectMobileTab: (tab: "tree" | "editor") => void;
   onSaveNote: (topicId: string, note: TopicNote) => void;
@@ -25,18 +26,20 @@ const MOBILE_TABS = [
 export const EditorFooter: React.FC<EditorFooterProps> = ({
   items,
   selectedTopic,
+  activeNote,
   mobileTab,
   onSelectMobileTab,
   onSaveNote,
 }) => {
   const [isSubsectionsOpen, setIsSubsectionsOpen] = useState(false);
-  const subCount = selectedTopic?.note?.subComments?.length || 0;
+  const subCount = activeNote?.subComments?.length || 0;
 
   return (
     <footer className="border-t border-border-subtle bg-background flex flex-col shrink-0 z-20 font-manrope">
       {isSubsectionsOpen && selectedTopic && (
         <SubsectionsDrawer
           selectedTopic={selectedTopic}
+          activeNote={activeNote}
           onSaveNote={onSaveNote}
           onClose={() => setIsSubsectionsOpen(false)}
         />

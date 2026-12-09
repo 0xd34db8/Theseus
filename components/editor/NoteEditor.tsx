@@ -6,7 +6,8 @@ import { ApiKeyModal } from "@/components/modals/ApiKeyModal";
 import { getApiKey } from "@/lib/storage";
 import { generateNotesWithAI, getNoteGenerationPrompt } from "@/lib/ai";
 import { buildTopicNote } from "@/lib/syllabusUtils";
-import { useEditor, EditorContent } from "@tiptap/react";
+import { ingestImageForSyllabus } from "@/lib/assets";
+import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import type { EditorView } from "@tiptap/pm/view";
 import {
   Edit3,
@@ -35,21 +36,28 @@ import { FloatingTextMenu } from "./FloatingTextMenu";
 import { TopicStatusMenu } from "./TopicStatusMenu";
 import { EmptyNoteView } from "./EmptyNoteView";
 
-function insertImageFile(view: EditorView, file: File) {
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    const src = e.target?.result as string;
-    if (src) {
-      const { schema } = view.state;
-      const node = schema.nodes.image.create({ src });
-      view.dispatch(view.state.tr.replaceSelectionWith(node));
-    }
-  };
-  reader.readAsDataURL(file);
+async function insertImageFile(
+  view: EditorView,
+  file: File,
+  syllabusId: string,
+) {
+  if (!syllabusId) return;
+  try {
+    const { uri } = await ingestImageForSyllabus(syllabusId, file);
+    if (view.isDestroyed) return;
+    const { schema } = view.state;
+    const node = schema.nodes.image.create({ src: uri });
+    view.dispatch(view.state.tr.replaceSelectionWith(node));
+  } catch (err) {
+    console.error("Failed to compress and store image:", err);
+  }
 }
 
 interface NoteEditorProps {
+  syllabusId: string;
   selectedTopic: SyllabusItem | null;
+  activeNote: TopicNote | null;
+  isLoadingNote?: boolean;
   onSaveNote: (
     topicId: string,
     note: TopicNote,
@@ -75,7 +83,10 @@ interface NoteEditorProps {
 }
 
 export const NoteEditor: React.FC<NoteEditorProps> = ({
+  syllabusId,
   selectedTopic,
+  activeNote,
+  isLoadingNote = false,
   onSaveNote,
   onUpdateStatus,
   onClose,
@@ -127,15 +138,25 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   };
 
   // Stable references for autosave without closure lag
+  const syllabusIdRef = useRef(syllabusId);
+  syllabusIdRef.current = syllabusId;
+
   const selectedTopicRef = useRef(selectedTopic);
   selectedTopicRef.current = selectedTopic;
+
+  const activeNoteRef = useRef(activeNote);
+  activeNoteRef.current = activeNote;
+
+  const isLoadingNoteRef = useRef(isLoadingNote);
+  isLoadingNoteRef.current = isLoadingNote;
 
   const onSaveNoteRef = useRef(onSaveNote);
   onSaveNoteRef.current = onSaveNote;
 
+  const editorRef = useRef<Editor | null>(null);
   const saveTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isProgrammaticUpdateRef = useRef<boolean>(false);
-  const latestMarkdownRef = useRef<string>(selectedTopic?.note?.content || "");
+  const latestMarkdownRef = useRef<string>(activeNote?.content || "");
   const isDirtyRef = useRef<boolean>(false);
   const isMountedRef = useRef<boolean>(true);
   const aiAbortControllerRef = useRef<AbortController | null>(null);
@@ -148,15 +169,31 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
 
     const topic = selectedTopicRef.current;
-    if (!topic || !topic.hasNote || !isDirtyRef.current) return;
+    if (
+      !topic ||
+      !topic.hasNote ||
+      !isDirtyRef.current ||
+      isLoadingNoteRef.current ||
+      !activeNoteRef.current
+    ) {
+      return;
+    }
 
+    const ed = editorRef.current;
+    const markdown =
+      ed && !ed.isDestroyed ? getEditorMarkdown(ed) : latestMarkdownRef.current;
+    latestMarkdownRef.current = markdown;
     isDirtyRef.current = false;
+
     onSaveNoteRef.current(
       topic.id,
-      buildTopicNote(topic, {
-        content: latestMarkdownRef.current,
-        subComments: undefined,
-      }),
+      buildTopicNote(
+        { id: topic.id, title: topic.title, note: activeNoteRef.current || undefined },
+        {
+          content: markdown,
+          subComments: undefined,
+        },
+      ),
       { createIfMissing: false },
     );
   }, []);
@@ -257,23 +294,28 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [aiError, setAiError] = useState<string | null>(null);
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState<boolean>(false);
 
-  const debounceSave = (updatedMarkdown: string) => {
-    latestMarkdownRef.current = updatedMarkdown;
+  const scheduleDebouncedSave = () => {
+    // Never dirty or save while the note is still loading from IndexedDB
+    if (isLoadingNoteRef.current || !activeNoteRef.current) return;
+
+    // Only autosave for an active topic that already has a note
+    const currentTopic = selectedTopicRef.current;
+    if (!currentTopic || !currentTopic.hasNote) return;
+
     isDirtyRef.current = true;
 
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
-
-    // Only autosave for an active topic that already has a note
-    const currentTopic = selectedTopicRef.current;
-    if (!currentTopic || !currentTopic.hasNote) return;
     const targetTopicId = currentTopic.id;
 
     saveTimerRef.current = setTimeout(() => {
-      // Guard against topic change or topic having no note while debouncing
+      saveTimerRef.current = null;
+      // Guard against topic change, loading state, or topic having no note while debouncing
       if (
+        isLoadingNoteRef.current ||
+        !activeNoteRef.current ||
         !selectedTopicRef.current ||
         selectedTopicRef.current.id !== targetTopicId ||
         !selectedTopicRef.current.hasNote
@@ -281,14 +323,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         return;
       }
 
+      const ed = editorRef.current;
+      if (!ed || ed.isDestroyed) return;
+
+      const updatedMarkdown = getEditorMarkdown(ed);
+      latestMarkdownRef.current = updatedMarkdown;
       isDirtyRef.current = false;
       const topic = selectedTopicRef.current;
       onSaveNoteRef.current(
         topic.id,
-        buildTopicNote(topic, {
-          content: updatedMarkdown,
-          subComments: undefined,
-        }),
+        buildTopicNote(
+          { id: topic.id, title: topic.title, note: activeNoteRef.current || undefined },
+          {
+            content: updatedMarkdown,
+            subComments: undefined,
+          },
+        ),
         { createIfMissing: false },
       );
     }, 350);
@@ -302,7 +352,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       placeholder:
         "Start writing notes, or use markdown shortcuts (# for heading, - for list, [ ] for todo)...",
     }),
-    content: selectedTopic?.note?.content || "",
+    content: activeNote?.content || "",
+    editable: !isReadingMode && !isLoadingNote,
     immediatelyRender: false,
     editorProps: {
       attributes: {
@@ -322,7 +373,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           event.preventDefault();
           const file = imageItem.getAsFile();
           if (file) {
-            insertImageFile(view, file);
+            void insertImageFile(view, file, syllabusIdRef.current);
             return true;
           }
         }
@@ -345,27 +396,32 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           const file = event.dataTransfer.files[0];
           if (file.type.startsWith("image/")) {
             event.preventDefault();
-            insertImageFile(view, file);
+            void insertImageFile(view, file, syllabusIdRef.current);
             return true;
           }
         }
         return false;
       },
     },
-    onUpdate: ({ editor: ed }) => {
-      if (isProgrammaticUpdateRef.current) return;
-      const markdown = getEditorMarkdown(ed);
-      latestMarkdownRef.current = markdown;
-      isDirtyRef.current = true;
-      debounceSave(markdown);
+    onUpdate: () => {
+      if (
+        isProgrammaticUpdateRef.current ||
+        isLoadingNoteRef.current ||
+        !activeNoteRef.current
+      ) {
+        return;
+      }
+      scheduleDebouncedSave();
     },
   });
 
-  // Synchronize reading mode with TipTap editable state
+  editorRef.current = editor;
+
+  // Synchronize reading mode & loading state with TipTap editable state (emitUpdate: false avoids false dirty saves)
   useEffect(() => {
     if (!editor) return;
-    editor.setEditable(!isReadingMode);
-  }, [isReadingMode, editor]);
+    editor.setEditable(!isReadingMode && !isLoadingNote, false);
+  }, [isReadingMode, isLoadingNote, editor]);
 
   // Handle editor-scoped Undo/Redo shortcuts when this panel is active/highlighted
   useEffect(() => {
@@ -495,40 +551,53 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     return () => clearTimeout(timeout);
   }, [searchQuery, editor?.state]);
 
-  // Sync state and editor content when selected topic changes
+  // Sync state and editor content when selected topic or loaded activeNote changes
   useEffect(() => {
+    let cancelled = false;
+
     if (selectedTopic) {
       setTitleValue(selectedTopic.title);
       setIsEditingTitle(false);
-      const noteContent = selectedTopic.note?.content || "";
+      if (isLoadingNote) return;
+      const noteContent = activeNote?.content || "";
       if (!isDirtyRef.current) {
         latestMarkdownRef.current = noteContent;
-        if (editor) {
+        if (editor && !editor.isDestroyed) {
           const currentMd = getEditorMarkdown(editor);
           if (currentMd !== noteContent) {
-            isProgrammaticUpdateRef.current = true;
-            editor.commands.setContent(noteContent, { emitUpdate: false });
-            latestMarkdownRef.current = noteContent;
-            setTimeout(() => {
-              isProgrammaticUpdateRef.current = false;
-            }, 0);
+            queueMicrotask(() => {
+              if (cancelled || editor.isDestroyed || isDirtyRef.current) return;
+              isProgrammaticUpdateRef.current = true;
+              editor.commands.setContent(noteContent, { emitUpdate: false });
+              latestMarkdownRef.current = noteContent;
+              queueMicrotask(() => {
+                isProgrammaticUpdateRef.current = false;
+              });
+            });
           }
         }
       }
     } else {
       latestMarkdownRef.current = "";
       isDirtyRef.current = false;
-      if (editor) {
-        isProgrammaticUpdateRef.current = true;
-        editor.commands.setContent("", { emitUpdate: false });
-        setTimeout(() => {
-          isProgrammaticUpdateRef.current = false;
-        }, 0);
+      if (editor && !editor.isDestroyed) {
+        queueMicrotask(() => {
+          if (cancelled || editor.isDestroyed) return;
+          isProgrammaticUpdateRef.current = true;
+          editor.commands.setContent("", { emitUpdate: false });
+          queueMicrotask(() => {
+            isProgrammaticUpdateRef.current = false;
+          });
+        });
       }
     }
     setAiError(null);
     setPendingEmbedUrl(null);
-  }, [selectedTopic?.id, selectedTopic?.note?.content, editor]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTopic?.id, activeNote?.content, isLoadingNote, editor]);
 
   // Keep titleValue in sync if topic title changes externally (e.g. tree undo/redo or tree rename)
   useEffect(() => {
@@ -565,10 +634,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     isDirtyRef.current = false;
     onSaveNoteRef.current(
       topic.id,
-      buildTopicNote(topic, {
-        content: updatedContent,
-        subComments: undefined,
-      }),
+      buildTopicNote(
+        { id: topic.id, title: topic.title, note: activeNoteRef.current || undefined },
+        {
+          content: updatedContent,
+          subComments: undefined,
+        },
+      ),
       { createIfMissing },
     );
   };

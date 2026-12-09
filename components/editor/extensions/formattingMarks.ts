@@ -18,6 +18,7 @@ import { ReactNodeViewRenderer } from "@tiptap/react";
 import { ResizableImage } from "../ResizableImage";
 import { lowlight } from "../lowlight";
 import { CodeBlockComponent } from "../CodeBlockComponent";
+import { isAssetUri } from "@/lib/assets";
 
 function escapeHtmlAttr(value: unknown): string {
   return String(value ?? "")
@@ -282,9 +283,33 @@ export const CustomTaskItem = TaskItem.extend({
  * Custom TipTap Image extension with width & alignment serialization to Markdown.
  */
 export const CustomImage = Image.extend({
+  parseHTML() {
+    return [
+      {
+        tag: "img[data-asset-src]",
+      },
+      {
+        tag: this.options.allowBase64
+          ? "img[src]"
+          : 'img[src]:not([src^="data:"])',
+      },
+    ];
+  },
   addAttributes() {
     return {
       ...this.parent?.(),
+      src: {
+        default: null,
+        parseHTML: (element) =>
+          element.getAttribute("data-asset-src") || element.getAttribute("src"),
+        renderHTML: (attributes) => {
+          if (!attributes.src) return {};
+          if (isAssetUri(attributes.src)) {
+            return { "data-asset-src": attributes.src };
+          }
+          return { src: attributes.src };
+        },
+      },
       width: {
         default: null,
         parseHTML: (element) => {
