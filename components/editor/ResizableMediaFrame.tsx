@@ -129,9 +129,12 @@ export const ResizableMediaFrame: React.FC<ResizableMediaFrameProps> = ({
   const getMaxContainerWidth = useCallback(() => {
     const container = containerRef.current;
     const parentElement =
-      container?.closest(".ProseMirror") || container?.parentElement;
+      container?.closest(".ProseMirror") ||
+      editor?.view?.dom?.closest(".ProseMirror") ||
+      editor?.view?.dom ||
+      container?.parentElement;
     return parentElement ? parentElement.clientWidth : 700;
-  }, []);
+  }, [editor]);
 
   const getCurrentSizeLabel = useCallback(() => {
     return formatMediaSizeLabel(liveWidth, getMaxContainerWidth());

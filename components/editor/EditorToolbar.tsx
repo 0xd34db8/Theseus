@@ -22,7 +22,6 @@ import {
   AlignRight,
   AlignJustify,
   Minus,
-  Table as TableIcon,
   Sigma,
   RemoveFormatting,
   ChevronUp,
@@ -34,6 +33,7 @@ import {
   formatMediaSizeLabel,
   resolveMediaWidthFromSize,
 } from "./mediaSizePresets";
+import { TableSizePicker } from "./TableSizePicker";
 
 export interface EditorToolbarProps {
   editor: Editor | null;
@@ -287,16 +287,18 @@ export function EditorToolbar({
       }
     });
 
+    let resolvedMediaDisplay: string | null = null;
     if (activeMediaType || hasMedia) {
       const parentEl =
         editor.view?.dom?.closest(".ProseMirror") || editor.view?.dom;
       const maxW = parentEl?.clientWidth || 700;
       const minW = activeMediaType === "youtube" ? 160 : 80;
-      const { width: targetWidth } = resolveMediaWidthFromSize(
+      const { width: targetWidth, displayValue } = resolveMediaWidthFromSize(
         rawVal,
         maxW,
         minW,
       );
+      resolvedMediaDisplay = displayValue;
 
       if (activeMediaType) {
         editor
@@ -327,7 +329,9 @@ export function EditorToolbar({
       }
     }
 
-    if (isNaN(num) || clean.toLowerCase() === "normal" || num === 16) {
+    if (activeMediaType && resolvedMediaDisplay) {
+      setInputValue(resolvedMediaDisplay);
+    } else if (isNaN(num) || clean.toLowerCase() === "normal" || num === 16) {
       setInputValue("16 (normal)");
     } else {
       setInputValue(String(num));
@@ -593,31 +597,6 @@ export function EditorToolbar({
           onClick: () => editor.chain().focus().setHorizontalRule().run(),
           Icon: Minus,
         },
-        {
-          key: "table",
-          title: "Insert Table (3x3)",
-          active: editor.isActive("table"),
-          onClick: () =>
-            (editor.chain().focus() as any)
-              .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-              .run(),
-          Icon: TableIcon,
-        },
-        {
-          key: "mathNode",
-          title: "Insert LaTeX Formula",
-          active: editor.isActive("mathNode"),
-          onClick: () =>
-            editor
-              .chain()
-              .focus()
-              .insertContent({
-                type: "mathNode",
-                attrs: { latex: "E = mc^2", display: "no" },
-              })
-              .run(),
-          Icon: Sigma,
-        },
       ].map(({ key, title, active, onClick, Icon }) => (
         <button
           key={key}
@@ -630,6 +609,31 @@ export function EditorToolbar({
           <Icon className={iconClass} />
         </button>
       ))}
+
+      <TableSizePicker
+        editor={editor}
+        buttonClassName={btnClass(editor.isActive("table"))}
+        iconClassName={iconClass}
+      />
+
+      <button
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() =>
+          editor
+            .chain()
+            .focus()
+            .insertContent({
+              type: "mathNode",
+              attrs: { latex: "E = mc^2", display: "no" },
+            })
+            .run()
+        }
+        className={btnClass(editor.isActive("mathNode"))}
+        title="Insert LaTeX Formula"
+      >
+        <Sigma className={iconClass} />
+      </button>
 
       <div className={dividerClass} />
 

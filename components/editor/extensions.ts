@@ -30,6 +30,7 @@ import {
   CustomTaskList,
   CustomTaskItem,
   CustomImage,
+  ImageRow,
   CustomUnderline,
   CustomHighlight,
   CustomFontSize,
@@ -59,6 +60,7 @@ export {
   CustomTaskList,
   CustomTaskItem,
   CustomImage,
+  ImageRow,
   CustomUnderline,
   CustomHighlight,
   CustomFontSize,
@@ -173,6 +175,7 @@ export function createTipTapExtensions(
         inline: false,
         allowBase64: true,
       }),
+      ImageRow,
     );
   }
 
