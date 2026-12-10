@@ -36,8 +36,14 @@ import {
 import { EditorToolbar } from "./EditorToolbar";
 import { FloatingTextMenu } from "./FloatingTextMenu";
 import { TableMenu } from "./TableMenu";
+import { SectionTracker } from "./SectionTracker";
 import { TopicStatusMenu } from "./TopicStatusMenu";
 import { EmptyNoteView } from "./EmptyNoteView";
+import {
+  DEFAULT_PASTED_IMAGE_ALIGN,
+  DEFAULT_PASTED_IMAGE_SIZE,
+  resolveMediaWidthFromSize,
+} from "./mediaSizePresets";
 
 async function insertImageFile(
   view: EditorView,
@@ -50,7 +56,18 @@ async function insertImageFile(
     const { uri } = await ingestImageForSyllabus(syllabusId, file);
     if (view.isDestroyed) return;
     const { schema } = view.state;
-    const node = schema.nodes.image.create({ src: uri });
+    const parentEl = view.dom.closest(".ProseMirror") || view.dom;
+    const maxW = parentEl?.clientWidth || 700;
+    const { width: defaultWidth } = resolveMediaWidthFromSize(
+      DEFAULT_PASTED_IMAGE_SIZE,
+      maxW,
+      80,
+    );
+    const node = schema.nodes.image.create({
+      src: uri,
+      width: defaultWidth,
+      textAlign: DEFAULT_PASTED_IMAGE_ALIGN,
+    });
     if (
       typeof insertPos === "number" &&
       insertPos >= 0 &&
@@ -135,6 +152,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     total: number;
   } | null>(null);
   const fullscreenSearchInputRef = useRef<HTMLInputElement>(null);
+  const editorScrollRef = useRef<HTMLDivElement>(null);
+  const [hasSections, setHasSections] = useState<boolean>(false);
 
   // Fullscreen toggle & Escape key listener
   const toggleFullscreen = () => {
@@ -760,7 +779,23 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   // Convert detected image URL to embedded image block
   const handleEmbedPendingUrl = () => {
     if (!editor || !pendingEmbedUrl) return;
-    editor.chain().focus().setImage({ src: pendingEmbedUrl }).run();
+    const parentEl =
+      editor.view?.dom?.closest(".ProseMirror") || editor.view?.dom;
+    const maxW = parentEl?.clientWidth || 700;
+    const { width: defaultWidth } = resolveMediaWidthFromSize(
+      DEFAULT_PASTED_IMAGE_SIZE,
+      maxW,
+      80,
+    );
+    editor
+      .chain()
+      .focus()
+      .setImage({
+        src: pendingEmbedUrl,
+        width: defaultWidth,
+        textAlign: DEFAULT_PASTED_IMAGE_ALIGN,
+      } as any)
+      .run();
     setPendingEmbedUrl(null);
   };
 
@@ -1149,45 +1184,69 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       )}
 
       {/* Main Notion-Style Live Markdown Editing / Reading Canvas */}
-      <div
-        className={`flex-1 overflow-y-auto px-4 sm:px-6 md:px-8 py-4 sm:py-6 min-h-0 ${
-          isReadingMode ? "cursor-default theseus-reading-mode" : "cursor-text"
-        }`}
-        onClick={(e) => {
-          if (isReadingMode) {
-            const target = (e.target as HTMLElement).closest("a");
-            if (target && target.href) {
-              const href = target.getAttribute("href");
-              if (href?.startsWith("#")) {
-                const id = href.slice(1);
-                const el = document.getElementById(id);
-                if (el) {
-                  el.scrollIntoView({ behavior: "smooth" });
+      <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+        <div
+          ref={editorScrollRef}
+          className={`flex-1 overflow-y-auto pl-4 sm:pl-6 md:pl-8 ${
+            hasSections
+              ? "pr-9 sm:pr-11 md:pr-12"
+              : "pr-4 sm:pr-6 md:pr-8"
+          } pt-4 sm:pt-6 pb-[42vh] min-h-0 ${
+            isReadingMode ? "cursor-default theseus-reading-mode" : "cursor-text"
+          }`}
+          onClick={(e) => {
+            if (isReadingMode) {
+              const target = (e.target as HTMLElement).closest("a");
+              if (target && target.href) {
+                const href = target.getAttribute("href");
+                if (href?.startsWith("#")) {
+                  const id = href.slice(1);
+                  const el = document.getElementById(id);
+                  if (el) {
+                    el.scrollIntoView({ behavior: "smooth" });
+                  }
+                } else {
+                  window.open(target.href, "_blank", "noopener,noreferrer");
                 }
-              } else {
-                window.open(target.href, "_blank", "noopener,noreferrer");
+              }
+              return;
+            }
+            if (!editor) return;
+            const clickedInsideEditor = editor.view?.dom?.contains(
+              e.target as Node,
+            );
+            if (!clickedInsideEditor) {
+              const editorRect = editor.view?.dom?.getBoundingClientRect();
+              if (editorRect && e.clientY > editorRect.bottom) {
+                editor.commands.focus("end");
+                return;
               }
             }
-            return;
-          }
-          if (editor && !editor.isFocused) {
-            editor.commands.focus();
-          }
-        }}
-      >
-        <div
-          className={
-            isReadingMode
-              ? "max-w-3xl mx-auto w-full py-2 sm:py-4"
-              : isFullscreen
-                ? "max-w-4xl mx-auto w-full"
-                : "w-full"
-          }
+            if (!editor.isFocused) {
+              editor.commands.focus();
+            }
+          }}
         >
-          <EditorContent editor={editor} />
-          <FloatingTextMenu editor={editor} isReadingMode={isReadingMode} />
-          <TableMenu editor={editor} isReadingMode={isReadingMode} />
+          <div
+            className={
+              isReadingMode
+                ? "max-w-3xl mx-auto w-full py-2 sm:py-4"
+                : isFullscreen
+                  ? "max-w-4xl mx-auto w-full"
+                  : "w-full"
+            }
+          >
+            <EditorContent editor={editor} />
+            <FloatingTextMenu editor={editor} isReadingMode={isReadingMode} />
+            <TableMenu editor={editor} isReadingMode={isReadingMode} />
+          </div>
         </div>
+
+        <SectionTracker
+          editor={editor}
+          scrollContainerRef={editorScrollRef}
+          onSectionsCountChange={(count) => setHasSections(count > 0)}
+        />
       </div>
 
       <ApiKeyModal

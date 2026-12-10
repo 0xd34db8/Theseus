@@ -3,19 +3,17 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { NodeViewWrapper, NodeViewProps } from "@tiptap/react";
-import { AlignLeft, AlignCenter, AlignRight, Trash2 } from "lucide-react";
+import { AlignLeft, AlignCenter, AlignRight, Trash2, ChevronDown, Check } from "lucide-react";
 import {
   MediaAlign,
   normalizeMediaAlign,
   parseMediaWidth,
 } from "@/lib/youtube";
-
-const SIZE_PRESETS = [
-  { label: "25%", pct: 0.25 },
-  { label: "50%", pct: 0.5 },
-  { label: "75%", pct: 0.75 },
-  { label: "100%", pct: 1.0 },
-] as const;
+import {
+  FONT_SIZE_OPTIONS,
+  formatMediaSizeLabel,
+  resolveMediaWidthFromSize,
+} from "./mediaSizePresets";
 
 export interface ResizableMediaFrameProps {
   editor: NodeViewProps["editor"];
@@ -55,6 +53,11 @@ export const ResizableMediaFrame: React.FC<ResizableMediaFrameProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const sizeComboboxRef = useRef<HTMLDivElement>(null);
+  const sizePopoverRef = useRef<HTMLDivElement>(null);
+  const sizeInputRef = useRef<HTMLInputElement>(null);
+  const isTypingSizeRef = useRef(false);
+  const skipNextSizeBlurApplyRef = useRef(false);
   const latestWidthRef = useRef<number | null>(parseMediaWidth(node.attrs.width));
   const resizeCleanupRef = useRef<(() => void) | null>(null);
 
@@ -74,6 +77,13 @@ export const ResizableMediaFrame: React.FC<ResizableMediaFrameProps> = ({
     top: number;
     left: number;
     visible: boolean;
+  } | null>(null);
+  const [isSizeMenuOpen, setIsSizeMenuOpen] = useState(false);
+  const [sizeInputValue, setSizeInputValue] = useState("16 (normal)");
+  const [sizePopoverCoords, setSizePopoverCoords] = useState<{
+    top: number;
+    left: number;
+    width: number;
   } | null>(null);
 
   const isEditable = editor?.isEditable ?? false;
@@ -120,8 +130,111 @@ export const ResizableMediaFrame: React.FC<ResizableMediaFrameProps> = ({
     const container = containerRef.current;
     const parentElement =
       container?.closest(".ProseMirror") || container?.parentElement;
-    return parentElement ? parentElement.clientWidth : 800;
+    return parentElement ? parentElement.clientWidth : 700;
   }, []);
+
+  const getCurrentSizeLabel = useCallback(() => {
+    return formatMediaSizeLabel(liveWidth, getMaxContainerWidth());
+  }, [liveWidth, getMaxContainerWidth]);
+
+  useEffect(() => {
+    if (!isTypingSizeRef.current) {
+      setSizeInputValue(getCurrentSizeLabel());
+    }
+  }, [getCurrentSizeLabel]);
+
+  useEffect(() => {
+    if (!selected || !isEditable) {
+      setIsSizeMenuOpen(false);
+    }
+  }, [selected, isEditable]);
+
+  const updateSizePopoverCoords = useCallback(() => {
+    if (!sizeComboboxRef.current) return;
+    const rect = sizeComboboxRef.current.getBoundingClientRect();
+    const popoverWidth = Math.max(rect.width, 116);
+    const maxLeft =
+      typeof window !== "undefined"
+        ? window.innerWidth - popoverWidth - 8
+        : rect.left;
+    const left = Math.max(8, Math.min(rect.left, maxLeft));
+    setSizePopoverCoords({
+      top: rect.bottom + 4,
+      left,
+      width: popoverWidth,
+    });
+  }, []);
+
+  const toggleSizeMenu = useCallback(() => {
+    setIsSizeMenuOpen((prev) => {
+      const next = !prev;
+      if (next) updateSizePopoverCoords();
+      return next;
+    });
+  }, [updateSizePopoverCoords]);
+
+  useEffect(() => {
+    if (!isSizeMenuOpen) return;
+
+    updateSizePopoverCoords();
+
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as Node;
+      if (
+        sizeComboboxRef.current?.contains(target) ||
+        sizePopoverRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setIsSizeMenuOpen(false);
+    };
+
+    const handleScrollOrResize = (e: Event) => {
+      if (sizePopoverRef.current?.contains(e.target as Node)) {
+        return;
+      }
+      setIsSizeMenuOpen(false);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        (e as any).__theseusEscapeHandled = true;
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setIsSizeMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("touchstart", handlePointerDown);
+    window.addEventListener("scroll", handleScrollOrResize, true);
+    window.addEventListener("resize", handleScrollOrResize);
+    window.addEventListener("keydown", handleKeyDown, true);
+
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("touchstart", handlePointerDown);
+      window.removeEventListener("scroll", handleScrollOrResize, true);
+      window.removeEventListener("resize", handleScrollOrResize);
+      window.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, [isSizeMenuOpen, updateSizePopoverCoords]);
+
+  const applyMediaSize = useCallback(
+    (rawVal: string) => {
+      const { width: targetWidth, displayValue } = resolveMediaWidthFromSize(
+        rawVal,
+        getMaxContainerWidth(),
+        minWidth,
+      );
+      latestWidthRef.current = targetWidth;
+      setLiveWidth(targetWidth);
+      setSizeInputValue(displayValue);
+      updateAttributes({ width: targetWidth });
+    },
+    [getMaxContainerWidth, minWidth, updateAttributes],
+  );
 
   const startResize = useCallback(
     (e: React.MouseEvent, direction: "se" | "sw" | "e" | "w") => {
@@ -315,7 +428,10 @@ export const ResizableMediaFrame: React.FC<ResizableMediaFrameProps> = ({
               zIndex: 9998,
             }}
             onMouseDown={(e) => {
-              e.preventDefault();
+              const target = e.target as HTMLElement | null;
+              if (target?.tagName !== "INPUT") {
+                e.preventDefault();
+              }
               e.stopPropagation();
             }}
             className="flex items-center gap-1 px-2 py-1 bg-card border border-border rounded-xl text-xs animate-in fade-in zoom-in-95 duration-100"
@@ -344,41 +460,121 @@ export const ResizableMediaFrame: React.FC<ResizableMediaFrameProps> = ({
 
             <div className="w-px h-3.5 bg-border mx-0.5" />
 
-            {SIZE_PRESETS.map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                title={`Set width to ${preset.label}`}
-                onClick={() => {
-                  const maxW = getMaxContainerWidth();
-                  const targetWidth = Math.max(
-                    minWidth,
-                    Math.min(Math.round(maxW * preset.pct), maxW),
-                  );
-                  latestWidthRef.current = targetWidth;
-                  setLiveWidth(targetWidth);
-                  updateAttributes({ width: targetWidth });
+            {/* Size Dropdown Combobox (matching editor ribbon) */}
+            <div
+              ref={sizeComboboxRef}
+              className="relative inline-flex items-center bg-subtle border border-border rounded-md text-foreground text-xs h-6 outline-hidden transition-all duration-150"
+            >
+              <input
+                ref={sizeInputRef}
+                type="text"
+                value={sizeInputValue}
+                onChange={(e) => setSizeInputValue(e.target.value)}
+                onFocus={(e) => {
+                  isTypingSizeRef.current = true;
+                  e.target.select();
                 }}
-                className="px-1.5 py-0.5 text-[10px] font-medium text-foreground-subtle hover:text-foreground hover:bg-subtle rounded-sm transition-colors cursor-pointer"
+                onBlur={() => {
+                  isTypingSizeRef.current = false;
+                  if (skipNextSizeBlurApplyRef.current) {
+                    skipNextSizeBlurApplyRef.current = false;
+                    return;
+                  }
+                  applyMediaSize(sizeInputValue);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    isTypingSizeRef.current = false;
+                    applyMediaSize(sizeInputValue);
+                    setIsSizeMenuOpen(false);
+                    sizeInputRef.current?.blur();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    (e.nativeEvent as any).__theseusEscapeHandled = true;
+                    e.nativeEvent.stopImmediatePropagation();
+                    isTypingSizeRef.current = false;
+                    skipNextSizeBlurApplyRef.current = true;
+                    setIsSizeMenuOpen(false);
+                    setSizeInputValue(getCurrentSizeLabel());
+                    sizeInputRef.current?.blur();
+                  }
+                }}
+                placeholder="16"
+                style={{
+                  fieldSizing: "content",
+                  width: `${Math.max(2, (sizeInputValue || "").length)}ch`,
+                }}
+                className="min-w-[2rem] max-w-[7rem] px-1.5 py-0.5 text-center bg-transparent outline-none font-medium text-foreground select-all box-content transition-all duration-150"
+                title="Item size (type any number or select)"
+                aria-label="Item size"
+              />
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                onClick={toggleSizeMenu}
+                className="h-full px-1 hover:bg-card text-muted-foreground hover:text-foreground transition-colors cursor-pointer border-l border-border flex items-center justify-center rounded-r-md shrink-0"
+                title="Select size"
+                aria-label="Select size preset"
               >
-                {preset.label}
+                <ChevronDown className="w-3 h-3" />
               </button>
-            ))}
 
-            {liveWidth && (
-              <button
-                type="button"
-                title="Reset to default size"
-                onClick={() => {
-                  latestWidthRef.current = null;
-                  setLiveWidth(null);
-                  updateAttributes({ width: null });
-                }}
-                className="px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:text-foreground hover:bg-subtle rounded-sm transition-colors cursor-pointer"
-              >
-                Auto
-              </button>
-            )}
+              {isSizeMenuOpen &&
+                sizePopoverCoords &&
+                typeof document !== "undefined" &&
+                createPortal(
+                  <div
+                    ref={sizePopoverRef}
+                    data-floating-editor-ui="true"
+                    style={{
+                      position: "fixed",
+                      top: `${sizePopoverCoords.top}px`,
+                      left: `${sizePopoverCoords.left}px`,
+                      minWidth: `${sizePopoverCoords.width}px`,
+                      zIndex: 9999,
+                    }}
+                    className="bg-card border border-border rounded-xl py-1 animate-in fade-in zoom-in-95 duration-100 max-h-56 overflow-y-auto font-manrope text-xs"
+                  >
+                    {FONT_SIZE_OPTIONS.map((opt) => {
+                      const cleanInput = sizeInputValue
+                        .replace(/\(normal\)/gi, "")
+                        .trim();
+                      const active = cleanInput === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                          }}
+                          onClick={() => {
+                            setIsSizeMenuOpen(false);
+                            applyMediaSize(opt.value);
+                          }}
+                          className={`w-full text-left px-2.5 py-1 hover:bg-subtle transition-colors cursor-pointer flex items-center justify-between ${
+                            active
+                              ? "bg-accent/15 text-accent font-semibold"
+                              : "text-foreground"
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {active && (
+                            <Check className="w-3 h-3 text-accent shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>,
+                  document.body,
+                )}
+            </div>
 
             {extraToolbarActions}
 

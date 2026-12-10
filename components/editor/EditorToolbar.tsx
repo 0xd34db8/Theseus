@@ -29,17 +29,11 @@ import {
   ChevronDown,
   Check,
 } from "lucide-react";
-
-const FONT_SIZE_OPTIONS = [
-  { value: "12", label: "12" },
-  { value: "14", label: "14" },
-  { value: "16", label: "16 (normal)" },
-  { value: "18", label: "18" },
-  { value: "20", label: "20" },
-  { value: "24", label: "24" },
-  { value: "32", label: "32" },
-  { value: "48", label: "48" },
-];
+import {
+  FONT_SIZE_OPTIONS,
+  formatMediaSizeLabel,
+  resolveMediaWidthFromSize,
+} from "./mediaSizePresets";
 
 export interface EditorToolbarProps {
   editor: Editor | null;
@@ -147,27 +141,10 @@ export function EditorToolbar({
     // 1. If an image or YouTube embed is selected
     const mediaNode = getSelectedMediaNode();
     if (mediaNode) {
-      const mediaAttrs = mediaNode.attrs;
-      if (!mediaAttrs.width) return "16 (normal)";
-      const w =
-        typeof mediaAttrs.width === "number"
-          ? mediaAttrs.width
-          : parseInt(String(mediaAttrs.width), 10);
-      if (isNaN(w)) return "16 (normal)";
-
       const parentEl =
         editor.view?.dom?.closest(".ProseMirror") || editor.view?.dom;
       const maxW = parentEl?.clientWidth || 700;
-      const ratio = w / maxW;
-
-      if (Math.abs(ratio - 0.25) < 0.05) return "12";
-      if (Math.abs(ratio - 0.35) < 0.05) return "14";
-      if (Math.abs(ratio - 0.5) < 0.05) return "18";
-      if (Math.abs(ratio - 0.65) < 0.05) return "20";
-      if (Math.abs(ratio - 0.75) < 0.05) return "24";
-      if (Math.abs(ratio - 0.9) < 0.05) return "32";
-      if (Math.abs(ratio - 1.0) < 0.05) return "48";
-      return String(w);
+      return formatMediaSizeLabel(mediaNode.attrs.width, maxW);
     }
 
     // 2. Custom fontSize mark
@@ -315,27 +292,11 @@ export function EditorToolbar({
         editor.view?.dom?.closest(".ProseMirror") || editor.view?.dom;
       const maxW = parentEl?.clientWidth || 700;
       const minW = activeMediaType === "youtube" ? 160 : 80;
-
-      let targetWidth: number | null = null;
-      if (
-        isNaN(num) ||
-        clean.toLowerCase() === "normal" ||
-        clean.toLowerCase() === "auto" ||
-        num === 16
-      ) {
-        targetWidth = null; // resets to normal / natural
-      } else if (num <= 48) {
-        if (num <= 12) targetWidth = Math.round(maxW * 0.25);
-        else if (num <= 14) targetWidth = Math.round(maxW * 0.35);
-        else if (num <= 18) targetWidth = Math.round(maxW * 0.5);
-        else if (num <= 20) targetWidth = Math.round(maxW * 0.65);
-        else if (num <= 24) targetWidth = Math.round(maxW * 0.75);
-        else if (num <= 32) targetWidth = Math.round(maxW * 0.9);
-        else targetWidth = Math.round(maxW * 1.0);
-        targetWidth = Math.max(minW, Math.min(targetWidth, maxW));
-      } else {
-        targetWidth = Math.max(minW, Math.min(num, maxW));
-      }
+      const { width: targetWidth } = resolveMediaWidthFromSize(
+        rawVal,
+        maxW,
+        minW,
+      );
 
       if (activeMediaType) {
         editor
