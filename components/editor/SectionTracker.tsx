@@ -120,6 +120,7 @@ export const SectionTracker: React.FC<SectionTrackerProps> = ({
       const el = resolveHeadingElement(editor, sec.pos);
       if (!el) continue;
       const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) continue;
       if (rect.top <= threshold) {
         nextActive = sec.id;
       } else {
@@ -261,6 +262,8 @@ export const SectionTracker: React.FC<SectionTrackerProps> = ({
     (sec: EditorSection) => {
       const container = scrollContainerRef.current;
       if (!editor || editor.isDestroyed || !container) return;
+
+      editor.commands.expandSectionForPos(sec.pos);
 
       const el = resolveHeadingElement(editor, sec.pos);
       if (!el) return;

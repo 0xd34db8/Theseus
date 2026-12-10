@@ -387,34 +387,42 @@ body {
 
 .ProseMirror [data-indent="1"],
 .prose [data-indent="1"] {
+  --block-indent: 2rem;
   padding-left: 2rem;
 }
 .ProseMirror [data-indent="2"],
 .prose [data-indent="2"] {
+  --block-indent: 4rem;
   padding-left: 4rem;
 }
 .ProseMirror [data-indent="3"],
 .prose [data-indent="3"] {
+  --block-indent: 6rem;
   padding-left: 6rem;
 }
 .ProseMirror [data-indent="4"],
 .prose [data-indent="4"] {
+  --block-indent: 8rem;
   padding-left: 8rem;
 }
 .ProseMirror [data-indent="5"],
 .prose [data-indent="5"] {
+  --block-indent: 10rem;
   padding-left: 10rem;
 }
 .ProseMirror [data-indent="6"],
 .prose [data-indent="6"] {
+  --block-indent: 12rem;
   padding-left: 12rem;
 }
 .ProseMirror [data-indent="7"],
 .prose [data-indent="7"] {
+  --block-indent: 14rem;
   padding-left: 14rem;
 }
 .ProseMirror [data-indent="8"],
 .prose [data-indent="8"] {
+  --block-indent: 16rem;
   padding-left: 16rem;
 }
 
@@ -477,6 +485,69 @@ body {
   color: var(--muted-foreground);
   text-transform: uppercase;
   letter-spacing: 0.075em;
+}
+
+/* Collapsible heading sections */
+.ProseMirror .theseus-section-hidden {
+  display: none !important;
+}
+
+.ProseMirror .theseus-collapsible-heading {
+  position: relative;
+  padding-left: calc(var(--block-indent, 0rem) + 1.4rem);
+}
+
+.ProseMirror .theseus-collapsible-heading[style*="text-align: center"] {
+  padding-right: 1.4rem;
+}
+
+.ProseMirror .theseus-section-toggle {
+  position: absolute;
+  left: var(--block-indent, 0rem);
+  top: 0.14em;
+  width: 1.15rem;
+  height: 1.15rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  border-radius: 0.25rem;
+  padding: 0;
+  cursor: pointer;
+  user-select: none;
+  opacity: 0.5;
+  transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.ProseMirror .theseus-collapsible-heading:hover .theseus-section-toggle,
+.ProseMirror .theseus-section-toggle:hover,
+.ProseMirror .theseus-collapsible-heading.is-collapsed .theseus-section-toggle {
+  opacity: 1;
+}
+
+.ProseMirror .theseus-section-toggle:hover {
+  background-color: var(--subtle);
+  color: var(--foreground);
+}
+
+.ProseMirror .theseus-collapsible-heading.is-collapsed .theseus-section-toggle {
+  color: var(--foreground);
+}
+
+.ProseMirror .theseus-section-toggle svg {
+  width: 0.9em;
+  height: 0.9em;
+  min-width: 12px;
+  min-height: 12px;
+  max-width: 16px;
+  max-height: 16px;
+  transition: transform 0.15s ease;
+}
+
+.ProseMirror .theseus-collapsible-heading.is-collapsed .theseus-section-toggle svg {
+  transform: rotate(-90deg);
 }
 
 /* Blockquotes & nested blockquotes */

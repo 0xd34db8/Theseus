@@ -23,6 +23,10 @@ import {
   SearchHighlightPluginKey,
 } from "./extensions/searchHighlight";
 import {
+  SectionCollapse,
+  SectionCollapsePluginKey,
+} from "./extensions/sectionCollapse";
+import {
   CustomParagraph,
   CustomHeading,
   CustomTable,
@@ -53,6 +57,8 @@ export {
   MarkdownPlugins,
   SearchHighlight,
   SearchHighlightPluginKey,
+  SectionCollapse,
+  SectionCollapsePluginKey,
   CustomParagraph,
   CustomHeading,
   CustomTable,
@@ -159,6 +165,7 @@ export function createTipTapExtensions(
       transformCopiedText: true,
     }),
     CustomShortcuts,
+    SectionCollapse,
   ];
 
   if (options?.placeholder) {

@@ -578,6 +578,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   useEffect(() => {
     if (!searchQuery?.trim()) return;
     const timeout = setTimeout(() => {
+      if (editor && !editor.isDestroyed) {
+        const pluginState = SearchHighlightPluginKey.getState(editor.state);
+        const activeMatch =
+          pluginState && pluginState.matches[pluginState.currentIndex];
+        if (activeMatch) {
+          editor.commands.expandSectionForPos(activeMatch.from);
+        }
+      }
       const activeEl = editor?.view?.dom?.querySelector(
         ".editor-search-match-active",
       );
@@ -586,7 +594,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }
     }, 40);
     return () => clearTimeout(timeout);
-  }, [searchQuery, editor?.state]);
+  }, [searchQuery, editor, editor?.state]);
 
   // Sync state and editor content when selected topic or loaded activeNote changes
   useEffect(() => {
