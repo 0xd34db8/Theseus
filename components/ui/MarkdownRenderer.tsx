@@ -412,7 +412,7 @@ function tryTransformBlockRaw(rawValue: string): any | null {
   const safeImg = parseSafeImgRaw(trimmed);
   if (safeImg) return safeImg;
 
-  // Aligned <p style="text-align: ...">...</p> or <h1..h6 style="text-align: ...">...</h1..h6>
+  // Aligned or indented <p ...>...</p> or <h1..h6 ...>...</h1..h6>
   const blockMatch = trimmed.match(
     /^<(p|h[1-6])\b([^>]*)>([\s\S]*?)<\/\1>$/i,
   );
@@ -420,11 +420,18 @@ function tryTransformBlockRaw(rawValue: string): any | null {
     const tagName = blockMatch[1].toLowerCase();
     const attrs = parseTagAttrs(blockMatch[2]);
     const align = extractSafeAlign(attrs);
-    if (align) {
+    const rawIndent = attrs["data-indent"];
+    const indentNum = rawIndent ? parseInt(rawIndent, 10) : 0;
+    const safeIndent =
+      !isNaN(indentNum) && indentNum > 0 ? Math.min(indentNum, 8) : 0;
+    if (align || safeIndent > 0) {
+      const properties: Record<string, any> = {};
+      if (align) properties.style = `text-align: ${align}`;
+      if (safeIndent > 0) properties["data-indent"] = String(safeIndent);
       return {
         type: "element",
         tagName,
-        properties: { style: `text-align: ${align}` },
+        properties,
         children: parseSafeInlineHtml(blockMatch[3]),
       };
     }

@@ -9,6 +9,8 @@ import { buildTopicNote } from "@/lib/syllabusUtils";
 import { ingestImageForSyllabus } from "@/lib/assets";
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import type { EditorView } from "@tiptap/pm/view";
+import { Fragment, Slice } from "@tiptap/pm/model";
+import { dropPoint } from "@tiptap/pm/transform";
 import {
   Edit3,
   X,
@@ -33,6 +35,7 @@ import {
 } from "./extensions";
 import { EditorToolbar } from "./EditorToolbar";
 import { FloatingTextMenu } from "./FloatingTextMenu";
+import { TableMenu } from "./TableMenu";
 import { TopicStatusMenu } from "./TopicStatusMenu";
 import { EmptyNoteView } from "./EmptyNoteView";
 
@@ -40,6 +43,7 @@ async function insertImageFile(
   view: EditorView,
   file: File,
   syllabusId: string,
+  insertPos?: number,
 ) {
   if (!syllabusId) return;
   try {
@@ -47,7 +51,17 @@ async function insertImageFile(
     if (view.isDestroyed) return;
     const { schema } = view.state;
     const node = schema.nodes.image.create({ src: uri });
-    view.dispatch(view.state.tr.replaceSelectionWith(node));
+    if (
+      typeof insertPos === "number" &&
+      insertPos >= 0 &&
+      insertPos <= view.state.doc.content.size
+    ) {
+      const slice = new Slice(Fragment.from(node), 0, 0);
+      const validPos = dropPoint(view.state.doc, insertPos, slice) ?? insertPos;
+      view.dispatch(view.state.tr.replaceRangeWith(validPos, validPos, node));
+    } else {
+      view.dispatch(view.state.tr.replaceSelectionWith(node));
+    }
   } catch (err) {
     console.error("Failed to compress and store image:", err);
   }
@@ -396,7 +410,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           const file = event.dataTransfer.files[0];
           if (file.type.startsWith("image/")) {
             event.preventDefault();
-            void insertImageFile(view, file, syllabusIdRef.current);
+            const coords = view.posAtCoords({
+              left: event.clientX,
+              top: event.clientY,
+            });
+            void insertImageFile(view, file, syllabusIdRef.current, coords?.pos);
             return true;
           }
         }
@@ -1168,6 +1186,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         >
           <EditorContent editor={editor} />
           <FloatingTextMenu editor={editor} isReadingMode={isReadingMode} />
+          <TableMenu editor={editor} isReadingMode={isReadingMode} />
         </div>
       </div>
 

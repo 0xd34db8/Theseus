@@ -95,6 +95,10 @@ export function createTipTapExtensions(
       codeBlock: false,
       paragraph: false,
       heading: false,
+      dropcursor: {
+        color: "var(--accent)",
+        width: 2,
+      },
       bulletList: {
         keepMarks: true,
         keepAttributes: false,

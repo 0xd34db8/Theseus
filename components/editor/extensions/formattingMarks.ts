@@ -20,12 +20,50 @@ import { lowlight } from "../lowlight";
 import { CodeBlockComponent } from "../CodeBlockComponent";
 import { isAssetUri } from "@/lib/assets";
 
+const MAX_INDENT_LEVEL = 8;
+
+function parseIndentAttr(element: HTMLElement): number {
+  const raw = element.getAttribute("data-indent");
+  if (!raw) return 0;
+  const parsed = parseInt(raw, 10);
+  if (isNaN(parsed) || parsed <= 0) return 0;
+  return Math.min(parsed, MAX_INDENT_LEVEL);
+}
+
 function escapeHtmlAttr(value: unknown): string {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
     .replace(/"/g, "&quot;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
+}
+
+function formatImageMarkdown(state: any, node: any): string {
+  const hasCustomAttrs =
+    node.attrs.width ||
+    (node.attrs.textAlign && node.attrs.textAlign !== "left");
+  if (hasCustomAttrs) {
+    const widthAttr = node.attrs.width
+      ? ` width="${escapeHtmlAttr(node.attrs.width)}"`
+      : "";
+    const alignAttr =
+      node.attrs.textAlign && node.attrs.textAlign !== "left"
+        ? ` data-align="${escapeHtmlAttr(node.attrs.textAlign)}"`
+        : "";
+    const titleAttr = node.attrs.title
+      ? ` title="${escapeHtmlAttr(node.attrs.title)}"`
+      : "";
+    return `<img src="${escapeHtmlAttr(node.attrs.src)}" alt="${escapeHtmlAttr(
+      node.attrs.alt || "",
+    )}"${widthAttr}${alignAttr}${titleAttr} />`;
+  }
+  const safeSrc = String(node.attrs.src || "")
+    .replace(/\(/g, "%28")
+    .replace(/\)/g, "%29");
+  const safeTitle = node.attrs.title
+    ? ` "${String(node.attrs.title).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
+    : "";
+  return `![${state.esc(node.attrs.alt || "")}](${safeSrc}${safeTitle})`;
 }
 
 function getChildNodes(node: any): any[] {
@@ -38,6 +76,33 @@ function hasCellSpan(cell: any): boolean {
   return (cell?.attrs?.colspan ?? 1) > 1 || (cell?.attrs?.rowspan ?? 1) > 1;
 }
 
+function isMarkdownSerializableCell(cell: any): boolean {
+  if (hasCellSpan(cell) || cell.childCount !== 1) {
+    return false;
+  }
+  const child = cell.firstChild;
+  if (!child) return false;
+  if (child.type.name === "paragraph") {
+    const align = child.attrs?.textAlign;
+    const indent = Number(child.attrs?.indent) || 0;
+    if ((align && align !== "left") || indent > 0) {
+      return false;
+    }
+    return true;
+  }
+  if (child.type.name === "image") {
+    const src = String(child.attrs?.src || "");
+    const alt = String(child.attrs?.alt || "");
+    const title = String(child.attrs?.title || "");
+    // Fall back to HTML table if image metadata contains pipe/newline that would break GFM pipe rows
+    if (/[|\r\n]/.test(src) || /[|\r\n]/.test(alt) || /[|\r\n]/.test(title)) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
 function isMarkdownSerializableTable(node: any): boolean {
   const rows = getChildNodes(node);
   if (rows.length === 0) return false;
@@ -47,9 +112,7 @@ function isMarkdownSerializableTable(node: any): boolean {
   if (
     getChildNodes(firstRow).some(
       (cell) =>
-        cell.type.name !== "tableHeader" ||
-        hasCellSpan(cell) ||
-        cell.childCount > 1,
+        cell.type.name !== "tableHeader" || !isMarkdownSerializableCell(cell),
     )
   ) {
     return false;
@@ -59,9 +122,7 @@ function isMarkdownSerializableTable(node: any): boolean {
     bodyRows.some((row) =>
       getChildNodes(row).some(
         (cell) =>
-          cell.type.name === "tableHeader" ||
-          hasCellSpan(cell) ||
-          cell.childCount > 1,
+          cell.type.name === "tableHeader" || !isMarkdownSerializableCell(cell),
       ),
     )
   ) {
@@ -71,16 +132,52 @@ function isMarkdownSerializableTable(node: any): boolean {
   return true;
 }
 
+function escapeUnescapedTablePipes(text: string): string {
+  return text.replace(/\\.|(\|)/g, (match, pipe) => (pipe ? "\\|" : match));
+}
+
 /**
- * Custom Paragraph extension preserving non-default textAlign via HTML serialization.
+ * Custom Paragraph extension preserving non-default textAlign and indent via HTML serialization.
  */
 export const CustomParagraph = Paragraph.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      indent: {
+        default: 0,
+        parseHTML: (element) => parseIndentAttr(element),
+        renderHTML: (attributes) => {
+          const level = Number(attributes.indent) || 0;
+          if (level <= 0) return {};
+          return { "data-indent": String(Math.min(level, MAX_INDENT_LEVEL)) };
+        },
+      },
+    };
+  },
+  addKeyboardShortcuts() {
+    return {
+      Backspace: () => {
+        const { selection } = this.editor.state;
+        const { $from, empty } = selection;
+        if (
+          empty &&
+          $from.parentOffset === 0 &&
+          $from.parent.type.name === this.name &&
+          (Number($from.parent.attrs?.indent) || 0) > 0
+        ) {
+          return indentOrOutdentBlocks(this.editor, -1);
+        }
+        return false;
+      },
+    };
+  },
   addStorage() {
     return {
       markdown: {
         serialize(state: any, node: any) {
           const align = node.attrs?.textAlign;
-          if (align && align !== "left") {
+          const indent = Number(node.attrs?.indent) || 0;
+          if ((align && align !== "left") || indent > 0) {
             const html = getHTMLFromFragment(
               Fragment.from(node),
               node.type.schema,
@@ -99,15 +196,47 @@ export const CustomParagraph = Paragraph.extend({
 });
 
 /**
- * Custom Heading extension preserving non-default textAlign via HTML serialization.
+ * Custom Heading extension preserving non-default textAlign and indent via HTML serialization.
  */
 export const CustomHeading = Heading.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      indent: {
+        default: 0,
+        parseHTML: (element) => parseIndentAttr(element),
+        renderHTML: (attributes) => {
+          const level = Number(attributes.indent) || 0;
+          if (level <= 0) return {};
+          return { "data-indent": String(Math.min(level, MAX_INDENT_LEVEL)) };
+        },
+      },
+    };
+  },
+  addKeyboardShortcuts() {
+    return {
+      Backspace: () => {
+        const { selection } = this.editor.state;
+        const { $from, empty } = selection;
+        if (
+          empty &&
+          $from.parentOffset === 0 &&
+          $from.parent.type.name === this.name &&
+          (Number($from.parent.attrs?.indent) || 0) > 0
+        ) {
+          return indentOrOutdentBlocks(this.editor, -1);
+        }
+        return false;
+      },
+    };
+  },
   addStorage() {
     return {
       markdown: {
         serialize(state: any, node: any) {
           const align = node.attrs?.textAlign;
-          if (align && align !== "left") {
+          const indent = Number(node.attrs?.indent) || 0;
+          if ((align && align !== "left") || indent > 0) {
             const html = getHTMLFromFragment(
               Fragment.from(node),
               node.type.schema,
@@ -127,7 +256,8 @@ export const CustomHeading = Heading.extend({
 });
 
 /**
- * Custom Table extension whose Markdown serializer preserves atom-only cells (MathNode, FootnoteReference).
+ * Custom Table extension whose Markdown serializer preserves images, atom-only cells (MathNode, FootnoteReference),
+ * and falls back to HTML for multi-block or rich block cells.
  */
 export const CustomTable = Table.extend({
   addStorage() {
@@ -138,7 +268,7 @@ export const CustomTable = Table.extend({
             const html = getHTMLFromFragment(
               Fragment.from(node),
               node.type.schema,
-            );
+            ).replace(/\r?\n(?=\r?\n)/g, "&#10;");
             state.write(html);
             state.closeBlock(node);
             return;
@@ -152,11 +282,21 @@ export const CustomTable = Table.extend({
                 state.write(" | ");
               }
               const cellContent = col.firstChild;
-              if (
-                cellContent &&
-                (cellContent.textContent.trim() || cellContent.childCount > 0)
+              if (!cellContent) return;
+              if (cellContent.type.name === "image") {
+                state.write(formatImageMarkdown(state, cellContent));
+              } else if (
+                cellContent.textContent.trim() ||
+                cellContent.childCount > 0
               ) {
+                const startLen = state.out.length;
                 state.renderInline(cellContent);
+                const rendered = state.out.slice(startLen);
+                if (rendered.includes("|")) {
+                  state.out =
+                    state.out.slice(0, startLen) +
+                    escapeUnescapedTablePipes(rendered);
+                }
               }
             });
             state.write(" |");
@@ -348,36 +488,7 @@ export const CustomImage = Image.extend({
     return {
       markdown: {
         serialize(state: any, node: any) {
-          const hasCustomAttrs =
-            node.attrs.width ||
-            (node.attrs.textAlign && node.attrs.textAlign !== "left");
-          if (hasCustomAttrs) {
-            const widthAttr = node.attrs.width
-              ? ` width="${escapeHtmlAttr(node.attrs.width)}"`
-              : "";
-            const alignAttr =
-              node.attrs.textAlign && node.attrs.textAlign !== "left"
-                ? ` data-align="${escapeHtmlAttr(node.attrs.textAlign)}"`
-                : "";
-            const titleAttr = node.attrs.title
-              ? ` title="${escapeHtmlAttr(node.attrs.title)}"`
-              : "";
-            state.write(
-              `<img src="${escapeHtmlAttr(node.attrs.src)}" alt="${escapeHtmlAttr(
-                node.attrs.alt || "",
-              )}"${widthAttr}${alignAttr}${titleAttr} />`,
-            );
-          } else {
-            const safeSrc = String(node.attrs.src || "")
-              .replace(/\(/g, "%28")
-              .replace(/\)/g, "%29");
-            const safeTitle = node.attrs.title
-              ? ` "${String(node.attrs.title).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
-              : "";
-            state.write(
-              `![${state.esc(node.attrs.alt || "")}](${safeSrc}${safeTitle})`,
-            );
-          }
+          state.write(formatImageMarkdown(state, node));
           state.closeBlock(node);
         },
         parse: {},
@@ -492,11 +603,115 @@ export const CustomFontSize = Mark.create({
   },
 });
 
+const INDENTABLE_BLOCK_TYPES = new Set(["paragraph", "heading"]);
+const INLINE_TAB_SPACES = "\u00a0\u00a0\u00a0\u00a0";
+const CODE_TAB_SPACES = "  ";
+
+function indentOrOutdentBlocks(editor: any, delta: 1 | -1): boolean {
+  const { state, view } = editor;
+  const { from, to } = state.selection;
+  const targets: Array<{ pos: number; node: any; nextIndent: number }> = [];
+
+  state.doc.nodesBetween(from, to, (node: any, pos: number) => {
+    if (INDENTABLE_BLOCK_TYPES.has(node.type.name)) {
+      const current = Number(node.attrs?.indent) || 0;
+      const nextIndent = Math.max(0, Math.min(MAX_INDENT_LEVEL, current + delta));
+      if (nextIndent !== current) {
+        targets.push({ pos, node, nextIndent });
+      }
+      return false;
+    }
+    return true;
+  });
+
+  if (targets.length === 0) return false;
+
+  const tr = state.tr;
+  for (const { pos, node, nextIndent } of targets) {
+    tr.setNodeMarkup(pos, undefined, {
+      ...node.attrs,
+      indent: nextIndent,
+    });
+  }
+  view.dispatch(tr);
+  return true;
+}
+
+function handleCodeBlockTab(editor: any, outdent: boolean): boolean {
+  const { state, view } = editor;
+  const { $from, $to, empty } = state.selection;
+  if ($from.parent.type.name !== "codeBlock" || $from.parent !== $to.parent) {
+    return false;
+  }
+
+  const blockStart = $from.start();
+  const text = $from.parent.textContent;
+  const relFrom = $from.parentOffset;
+  const relTo = $to.parentOffset;
+
+  if (!outdent && empty) {
+    view.dispatch(state.tr.insertText(CODE_TAB_SPACES, $from.pos, $to.pos));
+    return true;
+  }
+
+  const lineStart = text.lastIndexOf("\n", Math.max(0, relFrom - 1)) + 1;
+  const effectiveEnd =
+    relTo > relFrom && text[relTo - 1] === "\n" ? relTo - 1 : relTo;
+  const nextNewline = text.indexOf("\n", effectiveEnd);
+  const lineEnd = nextNewline === -1 ? text.length : nextNewline;
+
+  const segment = text.slice(lineStart, lineEnd);
+  const lines = segment.split("\n");
+
+  let firstLineDelta = 0;
+  let totalDelta = 0;
+  const updatedLines = lines.map((line: string, idx: number) => {
+    if (!outdent) {
+      if (idx === 0) firstLineDelta = CODE_TAB_SPACES.length;
+      totalDelta += CODE_TAB_SPACES.length;
+      return CODE_TAB_SPACES + line;
+    }
+    let removed = 0;
+    if (line.startsWith("\t")) {
+      removed = 1;
+    } else if (line.startsWith(CODE_TAB_SPACES)) {
+      removed = CODE_TAB_SPACES.length;
+    } else if (line.startsWith(" ")) {
+      removed = 1;
+    }
+    if (idx === 0) firstLineDelta = -removed;
+    totalDelta -= removed;
+    return line.slice(removed);
+  });
+
+  if (totalDelta === 0) return true;
+
+  const replacement = updatedLines.join("\n");
+  const tr = state.tr.insertText(
+    replacement,
+    blockStart + lineStart,
+    blockStart + lineEnd,
+  );
+
+  const nextFrom = Math.max(
+    blockStart + lineStart,
+    $from.pos + firstLineDelta,
+  );
+  const nextTo = Math.max(nextFrom, $to.pos + totalDelta);
+  tr.setSelection(
+    (state.selection.constructor as any).create(tr.doc, nextFrom, nextTo),
+  );
+  view.dispatch(tr);
+  return true;
+}
+
 /**
- * Keyboard shortcuts for rich formatting actions.
+ * Keyboard shortcuts for rich formatting actions and Tab indentation.
+ * Priority is lower than default (100) so Table and ListItem/TaskItem Tab handlers run first.
  */
 export const CustomShortcuts = Extension.create({
   name: "customShortcuts",
+  priority: 50,
   addKeyboardShortcuts() {
     return {
       "Mod-Shift-s": () => this.editor.commands.toggleStrike(),
@@ -510,6 +725,76 @@ export const CustomShortcuts = Extension.create({
       "Mod-Shift-j": () => this.editor.commands.setTextAlign("justify"),
       "Mod-Shift-J": () => this.editor.commands.setTextAlign("justify"),
       "Mod-Shift-9": () => this.editor.commands.toggleTaskList(),
+      Tab: () => {
+        // Table and ListItem/TaskItem Tab handlers run at priority 100 before this.
+        // If we reach here inside a table or list (e.g. first list item cannot sink),
+        // swallow Tab so browser focus never escapes to the nearest UI control.
+        if (
+          this.editor.isActive("table") ||
+          this.editor.isActive("listItem") ||
+          this.editor.isActive("taskItem")
+        ) {
+          return true;
+        }
+
+        if (this.editor.isActive("codeBlock")) {
+          return handleCodeBlockTab(this.editor, false);
+        }
+
+        const { selection } = this.editor.state;
+        const { $from, empty } = selection;
+
+        if (!empty || $from.parentOffset === 0) {
+          indentOrOutdentBlocks(this.editor, 1);
+          return true;
+        }
+
+        if (INDENTABLE_BLOCK_TYPES.has($from.parent.type.name)) {
+          const { state, view } = this.editor;
+          view.dispatch(
+            state.tr.insertText(INLINE_TAB_SPACES, selection.from, selection.to),
+          );
+          return true;
+        }
+
+        return true;
+      },
+      "Shift-Tab": () => {
+        if (
+          this.editor.isActive("table") ||
+          this.editor.isActive("listItem") ||
+          this.editor.isActive("taskItem")
+        ) {
+          return true;
+        }
+
+        if (this.editor.isActive("codeBlock")) {
+          return handleCodeBlockTab(this.editor, true);
+        }
+
+        if (indentOrOutdentBlocks(this.editor, -1)) {
+          return true;
+        }
+
+        const { state, view } = this.editor;
+        const { $from, empty } = state.selection;
+        if (empty && INDENTABLE_BLOCK_TYPES.has($from.parent.type.name)) {
+          const textBefore = $from.parent.textBetween(
+            0,
+            $from.parentOffset,
+            undefined,
+            "\ufffc",
+          );
+          if (textBefore.endsWith(INLINE_TAB_SPACES)) {
+            view.dispatch(
+              state.tr.delete($from.pos - INLINE_TAB_SPACES.length, $from.pos),
+            );
+            return true;
+          }
+        }
+
+        return true;
+      },
     };
   },
 });

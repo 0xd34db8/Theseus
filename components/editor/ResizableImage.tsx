@@ -44,7 +44,7 @@ export const ResizableImage: React.FC<NodeViewProps> = ({
         </button>
       }
     >
-      {({ isHovered }) => (
+      {({ isResizing, isHovered }) => (
         <>
           {isLoadingAsset ? (
             <div className="w-full min-h-[120px] rounded-xl border border-border bg-subtle flex items-center justify-center text-xs text-muted-foreground">
@@ -54,9 +54,11 @@ export const ResizableImage: React.FC<NodeViewProps> = ({
             <img
               src={resolvedSrc || rawSrc}
               alt={node.attrs.alt || ""}
+              draggable={Boolean(editor?.isEditable && !isResizing)}
+              data-drag-handle={editor?.isEditable ? "" : undefined}
               title={
                 editor?.isEditable
-                  ? "Double-click to crop"
+                  ? "Drag to move, double-click to crop"
                   : node.attrs.title || ""
               }
               onDoubleClick={(e) => {
@@ -65,7 +67,11 @@ export const ResizableImage: React.FC<NodeViewProps> = ({
                 e.stopPropagation();
                 setIsCropping(true);
               }}
-              className={`block w-full h-auto object-contain rounded-xl border border-border transition-shadow cursor-pointer ${
+              className={`block w-full h-auto object-contain rounded-xl border border-border transition-shadow ${
+                editor?.isEditable
+                  ? "cursor-grab active:cursor-grabbing"
+                  : "cursor-default"
+              } ${
                 selected
                   ? "ring-2 ring-accent ring-offset-2 ring-offset-card"
                   : isHovered

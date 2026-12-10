@@ -9,6 +9,7 @@ import { Extension } from "@tiptap/core";
 import { Plus, Trash2, Pencil } from "lucide-react";
 import { createTipTapExtensions, getEditorMarkdown } from "./extensions";
 import { EditorToolbar } from "./EditorToolbar";
+import { TableMenu } from "./TableMenu";
 
 interface SubsectionsDrawerProps {
   selectedTopic: SyllabusItem;
@@ -328,6 +329,7 @@ export const SubsectionsDrawer: React.FC<SubsectionsDrawerProps> = ({
             }}
           >
             <EditorContent editor={editor} />
+            <TableMenu editor={editor} />
           </div>
 
           {/* Action Row */}
