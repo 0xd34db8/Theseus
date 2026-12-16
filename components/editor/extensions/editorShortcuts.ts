@@ -1,4 +1,4 @@
-import { Extension } from "@tiptap/core";
+import { Extension, InputRule } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { moveLinesInText } from "@/lib/codeBrackets";
 import {
@@ -245,6 +245,23 @@ function moveSelectedLinesOrBlocks(editor: any, direction: -1 | 1): boolean {
   return true;
 }
 
+function createProseArrowRule(find: RegExp, replacement: string): InputRule {
+  return new InputRule({
+    find,
+    handler: ({ state, range }) => {
+      const $from = state.doc.resolve(range.from);
+      if (
+        $from.parent.type.spec.code ||
+        $from.parent.type.name === "codeBlock" ||
+        $from.marks().some((m) => m.type.spec.code || m.type.name === "code")
+      ) {
+        return null;
+      }
+      state.tr.insertText(replacement, range.from, range.to);
+    },
+  });
+}
+
 /**
  * Keyboard shortcuts for rich formatting actions, line/block moving, and Tab indentation.
  * Priority is lower than default (100) so Table and ListItem/TaskItem Tab handlers run first.
@@ -252,6 +269,14 @@ function moveSelectedLinesOrBlocks(editor: any, direction: -1 | 1): boolean {
 export const CustomShortcuts = Extension.create({
   name: "customShortcuts",
   priority: 50,
+  addInputRules() {
+    return [
+      createProseArrowRule(/←>$/, "↔"),
+      createProseArrowRule(/->$/, "→"),
+      createProseArrowRule(/<-$/, "←"),
+      createProseArrowRule(/=>$/, "⇒"),
+    ];
+  },
   addKeyboardShortcuts() {
     return {
       "Alt-ArrowUp": () => moveSelectedLinesOrBlocks(this.editor, -1),

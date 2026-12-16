@@ -114,3 +114,27 @@ export function isDirectImageUrl(text: string): boolean {
     text,
   );
 }
+
+/**
+ * Returns true only when the editor document is a single empty, unindented,
+ * left-aligned paragraph (not empty code blocks, headings, lists, media, etc.).
+ */
+export function isPristineEmptyDoc(
+  editor: { isDestroyed?: boolean; state?: { doc?: PMNode } } | null,
+): boolean {
+  if (!editor || editor.isDestroyed || !editor.state?.doc) {
+    return false;
+  }
+  const { doc } = editor.state;
+  if (doc.childCount !== 1) return false;
+
+  const firstChild = doc.firstChild;
+  if (!firstChild || firstChild.type.name !== "paragraph") return false;
+  if (firstChild.content.size !== 0) return false;
+  if ((Number(firstChild.attrs?.indent) || 0) !== 0) return false;
+
+  const align = firstChild.attrs?.textAlign;
+  if (align && align !== "left") return false;
+
+  return true;
+}

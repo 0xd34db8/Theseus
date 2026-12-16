@@ -31,6 +31,7 @@ import {
   resolveDefaultImageWidth,
   insertImageFile,
   isDirectImageUrl,
+  isPristineEmptyDoc,
 } from "./noteEditorDomUtils";
 import { useNoteAutosave } from "./hooks/useNoteAutosave";
 import { useNoteAiGeneration } from "./hooks/useNoteAiGeneration";
@@ -322,7 +323,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
     const syncEmpty = () => {
       if (!editor.isDestroyed) {
-        setIsEditorEmpty(editor.isEmpty);
+        setIsEditorEmpty(isPristineEmptyDoc(editor));
       }
     };
 

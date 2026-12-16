@@ -23,6 +23,7 @@ const MARKDOWN_SHORTCUT_HINTS: Array<{
   { chips: ["[^1]", "[^1]:"], label: "Footnotes" },
   { chips: ["[text](url)"], label: "Link" },
   { chips: ["![alt](url)"], label: "Image" },
+  { chips: ["->", "<-", "=>"], label: "Arrows" },
 ];
 
 /**
