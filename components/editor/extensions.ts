@@ -30,16 +30,19 @@ import { TopicMention } from "./extensions/topicMention";
 import {
   CustomParagraph,
   CustomHeading,
-  CustomTable,
-  CustomCodeBlock,
+} from "./extensions/blockStructureExtensions";
+import { CustomTable } from "./extensions/tableExtension";
+import { CustomCodeBlock } from "./extensions/codeBlockExtension";
+import {
   CustomTaskList,
   CustomTaskItem,
-  CustomImage,
-  ImageRow,
+} from "./extensions/taskListExtensions";
+import { CustomImage, ImageRow } from "./extensions/mediaExtensions";
+import { CustomShortcuts } from "./extensions/editorShortcuts";
+import {
   CustomUnderline,
   CustomHighlight,
   CustomFontSize,
-  CustomShortcuts,
 } from "./extensions/formattingMarks";
 
 export {

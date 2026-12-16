@@ -270,6 +270,7 @@ The interactive status indicator chip in the workspace footer displays the real-
 - `npm run start`: Runs the built production server.
 - `npm run lint`: Runs TypeScript compiler type verification (`tsc --noEmit`).
 - `npm run typecheck`: Runs TypeScript compiler type verification (`tsc --noEmit`).
+- `npm test`: Runs unit tests for core `lib/` utilities.
 - `npm run prepare`: Configures Husky Git hooks.
 
 ### Quality Assurance with Husky
@@ -402,7 +403,8 @@ Theseus/
 │       └── page.tsx             # Main study workspace: tree view and note editor
 ├── components/
 │   ├── editor/                  # Study workspace components
-│   │   ├── extensions/          # Custom TipTap extensions (collapsible sections, mentions, search, formatting)
+│   │   ├── extensions/          # Custom TipTap extensions (blocks, code blocks, shortcuts, marks, media, tables, tasks, mentions, search, collapse)
+│   │   ├── hooks/               # Focused NoteEditor hooks (autosave, AI generation, search, shortcuts)
 │   │   ├── BlockHandle.tsx      # Left-gutter + and drag/actions block handle
 │   │   ├── CodeBlockComponent.tsx # Syntax-highlighted code block with formatter and fullscreen editor
 │   │   ├── EditorToolbar.tsx    # Unified rich text formatting toolbar
@@ -410,8 +412,11 @@ Theseus/
 │   │   ├── FloatingTextMenu.tsx # Selection-triggered inline formatting menu
 │   │   ├── ImageCropModal.tsx   # Client-side image cropper modal
 │   │   ├── JsonTreeEditor.tsx   # Dual-mode live JSON tree editor with syntax highlighting
+│   │   ├── MarkdownShortcutHints.tsx # Empty-note chip-styled Markdown shortcuts guide
 │   │   ├── MathNode.tsx         # KaTeX inline and block math node view
 │   │   ├── NoteEditor.tsx       # Main topic note editor with fullscreen, Reading Mode, and image embed
+│   │   ├── NoteEditorHeader.tsx # Topic editor header (status pill, inline rename, AI, fullscreen controls)
+│   │   ├── noteEditorDomUtils.ts # ProseMirror/DOM helpers for image selection and insertion
 │   │   ├── ResizableImage.tsx   # Resizable inline image node view with asset URI resolution
 │   │   ├── ResizableMediaFrame.tsx # Shared alignable & resizable wrapper for media blocks
 │   │   ├── SectionTracker.tsx   # Right-edge heading rail and quick-jump popover
@@ -449,6 +454,7 @@ Theseus/
 │   └── youtube.ts               # YouTube URL parser and media layout helpers
 ├── public/                      # Static branding assets and icons
 ├── showcase/                    # Visual showcase screenshots, demo video, and UI previews
+├── tests/                       # Node unit tests and TypeScript loader for core lib/ utilities
 └── types/
     ├── ai.ts                    # Universal LLM interfaces and provider types
     ├── mammoth.d.ts             # Type definitions for Word document parser
