@@ -36,7 +36,7 @@ export const StatusChip: React.FC<StatusChipProps> = ({ items }) => {
     >
       {/* Dropdown Popover shown ABOVE the chip when clicked */}
       {isOpen && (
-        <div className="absolute bottom-full left-0 mb-2 w-64 max-w-[calc(100vw-2rem)] bg-card rounded-2xl shadow-xl border border-border p-4 z-50 text-xs animate-in fade-in slide-in-from-bottom-2 duration-150">
+        <div className="absolute bottom-full left-0 mb-2 w-64 max-w-[calc(100vw-2rem)] bg-card rounded-2xl border border-border p-4 z-50 text-xs animate-in fade-in slide-in-from-bottom-2 duration-150">
           <div className="flex items-center justify-between pb-2 mb-3 border-b border-border-subtle">
             <span className="font-semibold text-foreground">
               Progress Breakdown
@@ -110,6 +110,16 @@ export const StatusChip: React.FC<StatusChipProps> = ({ items }) => {
               </span>
               <span className="font-mono text-[11px]">
                 {stats.untouched.count} ({stats.untouched.pct}%)
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between text-status-oos-fg">
+              <span className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-status-oos-fg" />
+                <span>Out of scope:</span>
+              </span>
+              <span className="font-mono text-[11px]">
+                {stats.outOfScope.count} ({stats.outOfScope.pct}%)
               </span>
             </div>
           </div>

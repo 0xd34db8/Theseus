@@ -16,11 +16,61 @@ import {
 } from "lucide-react";
 import { lowlight, LANGUAGE_LABELS } from "./lowlight";
 import { formatCode } from "@/lib/codeFormatter";
+import { findMatchingBracket, moveLinesInText } from "@/lib/codeBrackets";
 
-function renderHastNode(node: any, key: React.Key): React.ReactNode {
+function renderTextWithBrackets(
+  text: string,
+  cursor: { pos: number },
+  matchedBrackets: [number, number] | null,
+  keyPrefix: string,
+): React.ReactNode {
+  const start = cursor.pos;
+  cursor.pos += text.length;
+  if (!matchedBrackets || !text) {
+    return text;
+  }
+
+  const [b1, b2] = matchedBrackets;
+  const end = start + text.length;
+  const hits: number[] = [];
+  if (b1 >= start && b1 < end) hits.push(b1 - start);
+  if (b2 >= start && b2 < end && b2 !== b1) hits.push(b2 - start);
+
+  if (hits.length === 0) return text;
+
+  const pieces: React.ReactNode[] = [];
+  let prev = 0;
+  for (const rel of hits) {
+    if (rel > prev) {
+      pieces.push(text.slice(prev, rel));
+    }
+    pieces.push(
+      <span key={`${keyPrefix}-bm-${rel}`} className="theseus-bracket-match">
+        {text[rel]}
+      </span>,
+    );
+    prev = rel + 1;
+  }
+  if (prev < text.length) {
+    pieces.push(text.slice(prev));
+  }
+  return pieces;
+}
+
+function renderHastNode(
+  node: any,
+  key: React.Key,
+  cursor: { pos: number },
+  matchedBrackets: [number, number] | null,
+): React.ReactNode {
   if (!node) return null;
   if (node.type === "text") {
-    return node.value || "";
+    return renderTextWithBrackets(
+      node.value || "",
+      cursor,
+      matchedBrackets,
+      String(key),
+    );
   }
   if (node.type === "element") {
     const classNames = Array.isArray(node.properties?.className)
@@ -30,7 +80,7 @@ function renderHastNode(node: any, key: React.Key): React.ReactNode {
         : undefined;
     const children = Array.isArray(node.children)
       ? node.children.map((child: any, idx: number) =>
-          renderHastNode(child, `${String(key)}-${idx}`),
+          renderHastNode(child, `${String(key)}-${idx}`, cursor, matchedBrackets),
         )
       : null;
     return (
@@ -41,7 +91,7 @@ function renderHastNode(node: any, key: React.Key): React.ReactNode {
   }
   if (Array.isArray(node.children)) {
     return node.children.map((child: any, idx: number) =>
-      renderHastNode(child, `${String(key)}-${idx}`),
+      renderHastNode(child, `${String(key)}-${idx}`, cursor, matchedBrackets),
     );
   }
   return null;
@@ -61,6 +111,7 @@ export function CodeBlockComponent({
   const [fullscreenCode, setFullscreenCode] = useState<string>(
     () => node.textContent || "",
   );
+  const [cursorOffset, setCursorOffset] = useState<number>(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -187,10 +238,40 @@ export function CodeBlockComponent({
     return Math.max(1, fullscreenCode.split("\n").length);
   }, [isFullscreen, fullscreenCode]);
 
+  const matchedBrackets = useMemo(() => {
+    if (!isFullscreen) return null;
+    return findMatchingBracket(fullscreenCode, cursorOffset);
+  }, [isFullscreen, fullscreenCode, cursorOffset]);
+
   const handleFullscreenTextareaKeyDown = (
     e: React.KeyboardEvent<HTMLTextAreaElement>,
   ) => {
     const el = e.currentTarget;
+
+    if (
+      e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      (e.key === "ArrowUp" || e.key === "ArrowDown")
+    ) {
+      e.preventDefault();
+      const direction = e.key === "ArrowUp" ? -1 : 1;
+      const moved = moveLinesInText(
+        el.value,
+        el.selectionStart,
+        el.selectionEnd,
+        direction,
+      );
+      if (!moved) return;
+      setFullscreenCode(moved.text);
+      setCursorOffset(moved.selStart);
+      applyCodeUpdate(moved.text);
+      requestAnimationFrame(() => {
+        el.selectionStart = moved.selStart;
+        el.selectionEnd = moved.selEnd;
+      });
+      return;
+    }
 
     if (e.key === "Tab") {
       e.preventDefault();
@@ -408,8 +489,18 @@ export function CodeBlockComponent({
                 >
                   <code className={activeLang ? `language-${activeLang}` : ""}>
                     {highlightedTree
-                      ? renderHastNode(highlightedTree, "root")
-                      : fullscreenCode}
+                      ? renderHastNode(
+                          highlightedTree,
+                          "root",
+                          { pos: 0 },
+                          matchedBrackets,
+                        )
+                      : renderTextWithBrackets(
+                          fullscreenCode,
+                          { pos: 0 },
+                          matchedBrackets,
+                          "plain",
+                        )}
                     {"\n "}
                   </code>
                 </pre>
@@ -421,7 +512,17 @@ export function CodeBlockComponent({
                     onChange={(e) => {
                       const next = e.target.value;
                       setFullscreenCode(next);
+                      setCursorOffset(e.target.selectionStart ?? 0);
                       applyCodeUpdate(next);
+                    }}
+                    onSelect={(e) => {
+                      setCursorOffset(e.currentTarget.selectionStart ?? 0);
+                    }}
+                    onKeyUp={(e) => {
+                      setCursorOffset(e.currentTarget.selectionStart ?? 0);
+                    }}
+                    onClick={(e) => {
+                      setCursorOffset(e.currentTarget.selectionStart ?? 0);
                     }}
                     onKeyDown={handleFullscreenTextareaKeyDown}
                     wrap="off"

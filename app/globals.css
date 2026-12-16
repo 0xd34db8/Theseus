@@ -48,6 +48,10 @@
   --color-status-untouched-fg: var(--status-untouched-fg);
   --color-status-untouched-border: var(--status-untouched-border);
 
+  --color-status-oos-bg: var(--status-oos-bg);
+  --color-status-oos-fg: var(--status-oos-fg);
+  --color-status-oos-border: var(--status-oos-border);
+
   --color-theseus-bg: var(--background);
   --color-theseus-card: var(--card);
   --color-theseus-border: var(--border);
@@ -118,6 +122,9 @@
   --status-untouched-bg: #E5E5EA;
   --status-untouched-fg: #1F2937;
   --status-untouched-border: rgba(0, 0, 0, 0.15);
+  --status-oos-bg: rgba(55, 65, 81, 0.12);
+  --status-oos-fg: #374151;
+  --status-oos-border: rgba(55, 65, 81, 0.32);
 }
 
 /* 2. Dark Theme (Obsidian Charcoal) */
@@ -151,6 +158,9 @@
   --status-untouched-bg: #2C2C2E;
   --status-untouched-fg: #D1D5DB;
   --status-untouched-border: rgba(255, 255, 255, 0.15);
+  --status-oos-bg: rgba(113, 113, 122, 0.2);
+  --status-oos-fg: #71717A;
+  --status-oos-border: rgba(113, 113, 122, 0.42);
 }
 
 /* 3. Sepia Theme (Warm Reading Paper) */
@@ -183,6 +193,9 @@
   --status-untouched-bg: #EAE0D0;
   --status-untouched-fg: #5B4E4A;
   --status-untouched-border: #D8CCA8;
+  --status-oos-bg: rgba(87, 83, 78, 0.14);
+  --status-oos-fg: #57534E;
+  --status-oos-border: rgba(87, 83, 78, 0.35);
 }
 
 /* 4. Nord Theme (Polar Slate Blue) */
@@ -215,6 +228,9 @@
   --status-untouched-bg: #3B4252;
   --status-untouched-fg: #D8DEE9;
   --status-untouched-border: #4C566A;
+  --status-oos-bg: rgba(108, 122, 146, 0.22);
+  --status-oos-fg: #7B88A1;
+  --status-oos-border: rgba(108, 122, 146, 0.42);
 }
 
 /* 5. Midnight AMOLED Theme (Pure Black) */
@@ -247,6 +263,9 @@
   --status-untouched-bg: #1B1D26;
   --status-untouched-fg: #D1D5DB;
   --status-untouched-border: #2A2E3D;
+  --status-oos-bg: rgba(107, 114, 128, 0.2);
+  --status-oos-fg: #6B7280;
+  --status-oos-border: rgba(107, 114, 128, 0.42);
 }
 
 /* 6. Forest Theme (Calm Evergreen) */
@@ -279,6 +298,9 @@
   --status-untouched-bg: #21332A;
   --status-untouched-fg: #CAD8CF;
   --status-untouched-border: #2E463A;
+  --status-oos-bg: rgba(109, 133, 122, 0.2);
+  --status-oos-fg: #6D857A;
+  --status-oos-border: rgba(109, 133, 122, 0.42);
 }
 
 /* ==========================================================================
@@ -1115,6 +1137,36 @@ ul.contains-task-list li[data-checked="true"] > div {
   font-size: inherit;
   line-height: 1.7;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.theseus-bracket-match {
+  background-color: rgba(88, 166, 255, 0.24);
+  outline: 1px solid rgba(88, 166, 255, 0.7);
+  border-radius: 2px;
+}
+
+.ProseMirror .theseus-topic-mention,
+.prose .theseus-topic-mention {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.05rem 0.45rem;
+  margin: 0 0.1rem;
+  border-radius: 0.375rem;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  font-size: 0.875em;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  vertical-align: baseline;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ProseMirror .theseus-topic-mention:hover,
+.prose .theseus-topic-mention:hover {
+  background: var(--hover);
+  border-color: var(--accent-border);
 }
 
 /* Syntax Highlighting Tokens (Lowlight / Highlight.js) */

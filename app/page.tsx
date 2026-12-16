@@ -24,8 +24,12 @@ import {
   tryParseSyllabusJsonWithFallback,
   detectAttemptedJsonOrTheseus,
 } from "@/lib/parser";
-import { formatSyllabusWithAI, getSyllabusTreePrompt } from "@/lib/ai";
+import {
+  formatSyllabusWithAI,
+  getSyllabusTreePrompt,
+} from "@/lib/ai";
 import { processSyllabusFile } from "@/lib/fileUtils";
+import { rememberSyllabusFileHandle } from "@/lib/syllabusUtils";
 import {
   DeletedSyllabusSnapshot,
   StoredAssetRecord,
@@ -129,6 +133,7 @@ export default function HomePage() {
       assets?: StoredAssetRecord[];
       fallbackToBarebonesOnFailure?: boolean;
       warning?: string;
+      fileHandle?: FileSystemFileHandle;
     },
   ) => {
     setIsOpeningSyllabus(true);
@@ -146,6 +151,9 @@ export default function HomePage() {
           : "Could not save syllabus to browser storage.",
       );
       return;
+    }
+    if (options?.fileHandle) {
+      await rememberSyllabusFileHandle(result.id, options.fileHandle);
     }
     const notice = options?.warning || result.warning;
     if (notice) {
@@ -297,7 +305,10 @@ export default function HomePage() {
     setLastDeletedSyllabus(null);
   };
 
-  const handleSelectedFile = async (file: File) => {
+  const handleSelectedFile = async (
+    file: File,
+    fileHandle?: FileSystemFileHandle,
+  ) => {
     setErrorMessage(null);
 
     const cleanName = file.name.replace(/\.[^/.]+$/, "");
@@ -311,6 +322,7 @@ export default function HomePage() {
         await openSyllabusInEditor(archive.syllabus, {
           notes: archive.notes,
           assets: archive.assets,
+          fileHandle,
         });
         return;
       } catch {
@@ -343,6 +355,43 @@ export default function HomePage() {
     }
 
     setUploadedFile(file);
+  };
+
+  const triggerFilePicker = async () => {
+    if (typeof window !== "undefined" && "showOpenFilePicker" in window) {
+      try {
+        const handles: FileSystemFileHandle[] = await (
+          window as any
+        ).showOpenFilePicker({
+          multiple: false,
+          excludeAcceptAllOption: false,
+          types: [
+            {
+              description: "Syllabus & Theseus Files",
+              accept: {
+                "application/zip": [".theseus"],
+                "application/json": [".json"],
+                "application/pdf": [".pdf"],
+                "application/msword": [".doc"],
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+                  [".docx"],
+                "text/plain": [".txt"],
+              },
+            },
+          ],
+        });
+        const handle = handles?.[0];
+        if (!handle) return;
+        const file = await handle.getFile();
+        void handleSelectedFile(file, handle);
+        return;
+      } catch (err: any) {
+        if (err?.name === "AbortError") {
+          return;
+        }
+      }
+    }
+    fileInputRef.current?.click();
   };
 
   const handleImport = async (useAi = true) => {
@@ -497,7 +546,7 @@ export default function HomePage() {
         className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-normal transition-all cursor-pointer font-manrope ${
           apiKey
             ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/20"
-            : "bg-card border-border text-foreground-subtle hover:border-border shadow-2xs hover:bg-subtle"
+            : "bg-card border-foreground/30 text-foreground-subtle hover:text-foreground hover:bg-subtle"
         }`}
         title="Configure API Key"
       >
@@ -555,7 +604,7 @@ export default function HomePage() {
                     type="button"
                     onClick={() => {
                       if (activeTab === "file") {
-                        fileInputRef.current?.click();
+                        void triggerFilePicker();
                       } else {
                         setActiveTab("file");
                         setErrorMessage(null);
@@ -598,49 +647,82 @@ export default function HomePage() {
 
               {/* Upload Drop Zone or Text Area */}
               {activeTab === "file" ? (
-                <label
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDragOver(true);
-                  }}
-                  onDragLeave={() => setDragOver(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setDragOver(false);
-                    const file = e.dataTransfer.files[0];
-                    if (file) handleSelectedFile(file);
-                  }}
-                  className={`flex-1 min-w-0 flex flex-col items-center justify-center p-6 sm:p-7 lg:p-8 xl:p-10 min-h-[150px] lg:min-h-[230px] xl:min-h-[260px] border-2 border-dashed rounded-2xl cursor-pointer transition-all ${
-                    dragOver
-                      ? "border-accent bg-accent-subtle"
-                      : uploadedFile
-                        ? "border-emerald-500/40 bg-emerald-500/10"
-                        : "border-border hover:border-border-subtle bg-subtle"
-                  }`}
-                >
+                <>
                   <input
                     ref={fileInputRef}
                     type="file"
                     accept=".pdf,.doc,.docx,.txt,.theseus,.json"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
-                      if (file) handleSelectedFile(file);
+                      e.target.value = "";
+                      if (file) void handleSelectedFile(file);
                     }}
                     className="hidden"
                   />
-                  <div className="w-12 h-12 lg:w-14 lg:h-14 xl:w-16 xl:h-16 rounded-full bg-card shadow-2xs flex items-center justify-center text-foreground-subtle mb-3 lg:mb-4 border border-border">
-                    {uploadedFile ? (
-                      <FileText className="w-5 h-5 lg:w-6 lg:h-6 xl:w-7 xl:h-7 text-emerald-500" />
-                    ) : (
-                      <Upload className="w-5 h-5 lg:w-6 lg:h-6 xl:w-7 xl:h-7 text-foreground-subtle" />
-                    )}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => void triggerFilePicker()}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        void triggerFilePicker();
+                      }
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragOver(true);
+                    }}
+                    onDragLeave={() => setDragOver(false)}
+                    onDrop={async (e) => {
+                      e.preventDefault();
+                      setDragOver(false);
+                      const item = e.dataTransfer.items?.[0];
+                      const fallbackFile = e.dataTransfer.files[0];
+                      let droppedFile: File | null = fallbackFile ?? null;
+                      let droppedHandle: FileSystemFileHandle | undefined;
+                      if (
+                        item &&
+                        typeof (item as any).getAsFileSystemHandle === "function"
+                      ) {
+                        try {
+                          const handle = await (
+                            item as any
+                          ).getAsFileSystemHandle();
+                          if (handle?.kind === "file") {
+                            droppedHandle = handle as FileSystemFileHandle;
+                            if (!droppedFile) {
+                              droppedFile = await droppedHandle.getFile();
+                            }
+                          }
+                        } catch {}
+                      }
+                      if (droppedFile) {
+                        void handleSelectedFile(droppedFile, droppedHandle);
+                      }
+                    }}
+                    className={`flex-1 min-w-0 flex flex-col items-center justify-center p-6 sm:p-7 lg:p-8 xl:p-10 min-h-[150px] lg:min-h-[230px] xl:min-h-[260px] border-2 border-dashed rounded-2xl cursor-pointer transition-all ${
+                      dragOver
+                        ? "border-accent bg-accent-subtle"
+                        : uploadedFile
+                          ? "border-emerald-500/40 bg-emerald-500/10"
+                          : "border-border hover:border-border-subtle bg-subtle"
+                    }`}
+                  >
+                    <div className="w-12 h-12 lg:w-14 lg:h-14 xl:w-16 xl:h-16 rounded-full bg-card shadow-2xs flex items-center justify-center text-foreground-subtle mb-3 lg:mb-4 border border-border">
+                      {uploadedFile ? (
+                        <FileText className="w-5 h-5 lg:w-6 lg:h-6 xl:w-7 xl:h-7 text-emerald-500" />
+                      ) : (
+                        <Upload className="w-5 h-5 lg:w-6 lg:h-6 xl:w-7 xl:h-7 text-foreground-subtle" />
+                      )}
+                    </div>
+                    <span className="text-[10px] lg:text-xs text-muted-foreground mt-1 lg:mt-1.5 text-center max-w-[300px] lg:max-w-[380px]">
+                      {uploadedFile
+                        ? uploadedFile.name
+                        : "Supports PDF, Word (.docx), TXT, or .theseus (paste JSON anywhere to open)"}
+                    </span>
                   </div>
-                  <span className="text-[10px] lg:text-xs text-muted-foreground mt-1 lg:mt-1.5 text-center max-w-[300px] lg:max-w-[380px]">
-                    {uploadedFile
-                      ? uploadedFile.name
-                      : "Supports PDF, Word (.docx), TXT, or .theseus (paste JSON anywhere to open)"}
-                  </span>
-                </label>
+                </>
               ) : (
                 <div className="flex-1 min-w-0">
                   <textarea

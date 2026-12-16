@@ -395,7 +395,7 @@ export function tryParseSyllabusJson(
     const status: TopicStatus =
       isObj &&
       typeof node.status === "string" &&
-      ["done", "partial", "barely", "untouched"].includes(node.status)
+      ["done", "partial", "barely", "out_of_scope", "untouched"].includes(node.status)
         ? (node.status as TopicStatus)
         : "untouched";
     const note = isObj ? normalizeImportedNote(node.note, id, title) : undefined;
@@ -810,7 +810,7 @@ export function tolerantParseSyllabus(
     const status: TopicStatus =
       isObj &&
       typeof node.status === "string" &&
-      ["done", "partial", "barely", "untouched"].includes(node.status)
+      ["done", "partial", "barely", "out_of_scope", "untouched"].includes(node.status)
         ? (node.status as TopicStatus)
         : matched
           ? matched.status

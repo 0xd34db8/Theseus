@@ -42,6 +42,7 @@ import { EditorToolbar } from "./EditorToolbar";
 import { FloatingTextMenu } from "./FloatingTextMenu";
 import { TableMenu } from "./TableMenu";
 import { BlockHandle } from "./BlockHandle";
+import { TopicMentionMenu } from "./TopicMentionMenu";
 import { SectionTracker } from "./SectionTracker";
 import { TopicStatusMenu } from "./TopicStatusMenu";
 import { EmptyNoteView } from "./EmptyNoteView";
@@ -150,6 +151,8 @@ interface NoteEditorProps {
     findPrev: () => void;
   }) => void;
   onRegisterFlush?: (flush: () => void) => void;
+  syllabusItems?: SyllabusItem[];
+  onSelectTopicById?: (topicId: string) => void;
 }
 
 const MARKDOWN_SHORTCUT_HINTS: Array<{
@@ -193,6 +196,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   onSearchMatchChange,
   onRegisterSearchActions,
   onRegisterFlush,
+  syllabusItems,
+  onSelectTopicById,
 }) => {
   const [hasCopiedNotePrompt, setHasCopiedNotePrompt] =
     useState<boolean>(false);
@@ -388,6 +393,58 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isFullscreen, isFullscreenSearchOpen, onSearchChange]);
+
+  // Escape outside fullscreen clears & unfocuses active Find query in the editor
+  useEffect(() => {
+    if (isFullscreen || !searchQuery) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if ((e as any).__theseusEscapeHandled) return;
+      (e as any).__theseusEscapeHandled = true;
+      e.preventDefault();
+      e.stopPropagation();
+      onSearchChange?.("");
+      const searchInputs = document.querySelectorAll<HTMLInputElement>(
+        '[data-editor-search-input="true"]',
+      );
+      searchInputs.forEach((input) => input.blur());
+      if (editorRef.current && !editorRef.current.isDestroyed && !editorRef.current.isFocused) {
+        editorRef.current.commands.focus();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isFullscreen, searchQuery, onSearchChange]);
+
+  // Ctrl+ArrowUp toggles note fullscreen when a note is active
+  useEffect(() => {
+    if (!selectedTopic?.hasNote) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        e.key === "ArrowUp" &&
+        !e.defaultPrevented
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsFullscreen((prev) => {
+          const next = !prev;
+          if (!next) {
+            setIsFullscreenSearchOpen(false);
+          }
+          return next;
+        });
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedTopic?.hasNote]);
 
   // AI Generation State
   const [isAiGenerating, setIsAiGenerating] = useState<boolean>(false);
@@ -1143,6 +1200,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     e.nativeEvent.stopImmediatePropagation();
                     setIsFullscreenSearchOpen(false);
                     onSearchChange?.("");
+                    e.currentTarget.blur();
+                    editor?.commands.focus();
                   }
                 }}
                 placeholder="Find in note..."
@@ -1386,6 +1445,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             ) {
               return;
             }
+            const mentionEl = clickedTarget?.closest<HTMLElement>(
+              '[data-type="topicMention"]',
+            );
+            if (mentionEl) {
+              const targetTopicId = mentionEl.getAttribute("data-topic-id");
+              if (targetTopicId && onSelectTopicById) {
+                e.preventDefault();
+                e.stopPropagation();
+                flushSaveRef.current();
+                onSelectTopicById(targetTopicId);
+                return;
+              }
+            }
             if (isReadingMode) {
               const target = clickedTarget?.closest("a");
               if (target && target.href) {
@@ -1473,6 +1545,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               )}
             <FloatingTextMenu editor={editor} isReadingMode={isReadingMode} />
             <TableMenu editor={editor} isReadingMode={isReadingMode} />
+            <TopicMentionMenu
+              editor={editor}
+              syllabusItems={syllabusItems || []}
+              isReadingMode={isReadingMode}
+            />
           </div>
         </div>
 

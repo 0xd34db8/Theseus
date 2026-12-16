@@ -73,7 +73,7 @@ export const TopicStatusMenu: React.FC<TopicStatusMenuProps> = ({
         <div
           role="listbox"
           aria-label="Topic status"
-          className="absolute left-0 top-full mt-1.5 w-36 bg-card rounded-xl border border-border py-1 z-50 text-xs animate-in fade-in zoom-in-95 duration-100"
+          className="absolute left-0 top-full mt-1.5 w-40 bg-card rounded-xl border border-border py-1 z-50 text-xs animate-in fade-in zoom-in-95 duration-100"
         >
           {TOPIC_STATUS_ORDER.map((statusKey) => {
             const opt = TOPIC_STATUS_META[statusKey];

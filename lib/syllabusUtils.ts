@@ -4,6 +4,7 @@ import {
   TopicNote,
   TopicStatus,
 } from "@/types/syllabus";
+import { dbDeleteFileHandle, dbGetFileHandle, dbPutFileHandle } from "./db";
 
 export const initialSyllabusData: SyllabusData = {
   id: "syllabus-blank",
@@ -49,6 +50,13 @@ export const TOPIC_STATUS_META: Record<TopicStatus, TopicStatusMeta> = {
     pillClassName: "bg-subtle border-border text-foreground-subtle",
     optionClassName: "hover:bg-subtle text-foreground-subtle",
   },
+  out_of_scope: {
+    value: "out_of_scope",
+    label: "Out of scope",
+    pillClassName:
+      "bg-status-oos-bg border-status-oos-border text-status-oos-fg",
+    optionClassName: "hover:bg-status-oos-bg text-status-oos-fg font-medium",
+  },
 };
 
 export const TOPIC_STATUS_ORDER: TopicStatus[] = [
@@ -56,6 +64,7 @@ export const TOPIC_STATUS_ORDER: TopicStatus[] = [
   "barely",
   "partial",
   "done",
+  "out_of_scope",
 ];
 
 /**
@@ -102,6 +111,7 @@ export interface SyllabusStats {
   done: { count: number; pct: number };
   partial: { count: number; pct: number };
   barely: { count: number; pct: number };
+  outOfScope: { count: number; pct: number };
   untouched: { count: number; pct: number };
 }
 
@@ -109,11 +119,13 @@ export interface SyllabusStats {
  * Calculates completion stats across all topics in a syllabus.
  * Top-level modules and parent topics are counted, and their status
  * cascades down to untouched child topics so marking a module has a major contribution.
+ * Out-of-scope topics are excluded from the in-scope denominator for completion percentages.
  */
 export function calculateSyllabusStats(items: SyllabusItem[]): SyllabusStats {
   let done = 0;
   let partial = 0;
   let barely = 0;
+  let outOfScope = 0;
   let untouched = 0;
   let total = 0;
 
@@ -122,6 +134,7 @@ export function calculateSyllabusStats(items: SyllabusItem[]): SyllabusStats {
     if (status === "done") done++;
     else if (status === "partial") partial++;
     else if (status === "barely") barely++;
+    else if (status === "out_of_scope") outOfScope++;
     else untouched++;
   };
 
@@ -150,16 +163,22 @@ export function calculateSyllabusStats(items: SyllabusItem[]): SyllabusStats {
       done: { count: 0, pct: 0 },
       partial: { count: 0, pct: 0 },
       barely: { count: 0, pct: 0 },
+      outOfScope: { count: 0, pct: 0 },
       untouched: { count: 0, pct: 0 },
     };
   }
 
+  const inScopeTotal = total - outOfScope;
+  const pctInScope = (count: number) =>
+    inScopeTotal > 0 ? Math.round((count / inScopeTotal) * 100) : 0;
+
   return {
     total,
-    done: { count: done, pct: Math.round((done / total) * 100) },
-    partial: { count: partial, pct: Math.round((partial / total) * 100) },
-    barely: { count: barely, pct: Math.round((barely / total) * 100) },
-    untouched: { count: untouched, pct: Math.round((untouched / total) * 100) },
+    done: { count: done, pct: pctInScope(done) },
+    partial: { count: partial, pct: pctInScope(partial) },
+    barely: { count: barely, pct: pctInScope(barely) },
+    outOfScope: { count: outOfScope, pct: Math.round((outOfScope / total) * 100) },
+    untouched: { count: untouched, pct: pctInScope(untouched) },
   };
 }
 
@@ -272,28 +291,130 @@ export function addItemToTree(
   });
 }
 
-/**
- * Exports syllabus data (tree + notes + binary image assets) to a local ZIP-based .theseus file.
- * Uses native showSaveFilePicker dialog when available to prompt user,
- * and falls back to browser file download.
- */
-export async function exportSyllabusAsFile(
-  syllabus: SyllabusData,
-): Promise<void> {
-  if (typeof window === "undefined") return;
+interface PermissionFileHandle extends FileSystemFileHandle {
+  queryPermission?: (desc: { mode: "read" | "readwrite" }) => Promise<PermissionState>;
+  requestPermission?: (desc: { mode: "read" | "readwrite" }) => Promise<PermissionState>;
+}
 
-  const { buildTheseusArchiveBlob } = await import("./archive");
+const fileHandleCache = new Map<string, FileSystemFileHandle>();
+
+export async function rememberSyllabusFileHandle(
+  syllabusId: string,
+  handle: FileSystemFileHandle,
+): Promise<void> {
+  if (!syllabusId || !handle) return;
+  fileHandleCache.set(syllabusId, handle);
+  await dbPutFileHandle(syllabusId, handle);
+}
+
+export async function preloadSyllabusFileHandle(
+  syllabusId: string,
+): Promise<void> {
+  if (!syllabusId || fileHandleCache.has(syllabusId)) return;
+  const handle = await dbGetFileHandle(syllabusId);
+  if (handle) {
+    fileHandleCache.set(syllabusId, handle);
+  }
+}
+
+export async function forgetSyllabusFileHandle(
+  syllabusId: string,
+): Promise<void> {
+  if (!syllabusId) return;
+  fileHandleCache.delete(syllabusId);
+  await dbDeleteFileHandle(syllabusId);
+}
+
+export interface SaveSyllabusResult {
+  saved: boolean;
+  fileName?: string;
+  cancelled?: boolean;
+}
+
+type WritePermissionResult = "granted" | "dismissed" | "denied";
+
+async function ensureWritePermission(
+  handle: FileSystemFileHandle,
+): Promise<WritePermissionResult> {
+  const permHandle = handle as PermissionFileHandle;
+  try {
+    if (typeof permHandle.queryPermission === "function") {
+      const state = await permHandle.queryPermission({ mode: "readwrite" });
+      if (state === "granted") return "granted";
+      if (state === "denied") return "denied";
+    }
+    if (typeof permHandle.requestPermission === "function") {
+      const next = await permHandle.requestPermission({ mode: "readwrite" });
+      return next === "granted" ? "granted" : "dismissed";
+    }
+    return "granted";
+  } catch {
+    return "denied";
+  }
+}
+
+async function writeBlobToHandle(
+  handle: FileSystemFileHandle,
+  blob: Blob,
+): Promise<void> {
+  const writable = await handle.createWritable();
+  await writable.write(blob);
+  await writable.close();
+}
+
+function triggerDownloadFallback(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.download = fileName;
+  link.href = url;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Saves the syllabus archive to a previously chosen device file handle (when available and not forced),
+ * or prompts the native Save File picker / falls back to browser download.
+ */
+export async function saveSyllabusToDevice(
+  syllabus: SyllabusData,
+  options?: { forcePicker?: boolean; beforeBuild?: () => Promise<void> },
+): Promise<SaveSyllabusResult> {
+  if (typeof window === "undefined") return { saved: false };
+
   const safeTitle = (syllabus.fileName || "syllabus")
     .trim()
     .replace(/[^a-zA-Z0-9_\-\s]/g, "")
     .replace(/\s+/g, "_");
   const fileName = `${safeTitle}.theseus`;
-  const archiveBlob = await buildTheseusArchiveBlob(syllabus);
 
-  // Modern browser File System Access API: prompts native Save File dialog
-  if ("showSaveFilePicker" in window) {
+  // Acquire and authorize target FileSystemFileHandle BEFORE any heavy async work
+  // so transient user activation stays valid for requestPermission / showSaveFilePicker.
+  let targetHandle: FileSystemFileHandle | null = null;
+
+  if (!options?.forcePicker && syllabus.id) {
+    let existingHandle = fileHandleCache.get(syllabus.id) ?? null;
+    if (!existingHandle) {
+      existingHandle = await dbGetFileHandle(syllabus.id);
+      if (existingHandle) {
+        fileHandleCache.set(syllabus.id, existingHandle);
+      }
+    }
+
+    if (existingHandle) {
+      const perm = await ensureWritePermission(existingHandle);
+      if (perm === "granted") {
+        targetHandle = existingHandle;
+      } else if (perm === "dismissed") {
+        return { saved: false, cancelled: true };
+      }
+    }
+  }
+
+  if (!targetHandle && "showSaveFilePicker" in window) {
     try {
-      const handle = await (window as any).showSaveFilePicker({
+      const handle: FileSystemFileHandle = await (window as any).showSaveFilePicker({
         suggestedName: fileName,
         types: [
           {
@@ -304,27 +425,50 @@ export async function exportSyllabusAsFile(
           },
         ],
       });
-      const writable = await handle.createWritable();
-      await writable.write(archiveBlob);
-      await writable.close();
-      return;
-    } catch (err: any) {
-      if (err.name === "AbortError") {
-        // User explicitly cancelled the file picker dialog
-        return;
+      targetHandle = handle;
+      if (syllabus.id) {
+        fileHandleCache.set(syllabus.id, handle);
+        void dbPutFileHandle(syllabus.id, handle);
       }
-      // If error occurs or not allowed, continue to fallback
+    } catch (err: any) {
+      if (err?.name === "AbortError") {
+        // User explicitly cancelled the file picker dialog
+        return { saved: false, cancelled: true };
+      }
+      // If picker is blocked/unavailable, fall through to browser download
     }
   }
 
-  // Fallback download trigger
-  const url = URL.createObjectURL(archiveBlob);
-  const link = document.createElement("a");
-  link.download = fileName;
-  link.href = url;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  if (options?.beforeBuild) {
+    await options.beforeBuild();
+  }
+
+  const { buildTheseusArchiveBlob } = await import("./archive");
+  const archiveBlob = await buildTheseusArchiveBlob(syllabus);
+
+  if (targetHandle) {
+    try {
+      await writeBlobToHandle(targetHandle, archiveBlob);
+      return { saved: true, fileName: targetHandle.name || fileName };
+    } catch (err: any) {
+      if (err?.name === "NotFoundError" && syllabus.id) {
+        void forgetSyllabusFileHandle(syllabus.id);
+      }
+      triggerDownloadFallback(archiveBlob, fileName);
+      return { saved: true, fileName };
+    }
+  }
+
+  triggerDownloadFallback(archiveBlob, fileName);
+  return { saved: true, fileName };
+}
+
+/**
+ * Exports syllabus data (tree + notes + binary image assets) to a local ZIP-based .theseus file.
+ */
+export async function exportSyllabusAsFile(
+  syllabus: SyllabusData,
+): Promise<void> {
+  await saveSyllabusToDevice(syllabus, { forcePicker: true });
 }
 

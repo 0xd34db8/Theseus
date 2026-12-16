@@ -1,0 +1,198 @@
+const OPEN_TO_CLOSE: Record<string, string> = {
+  "(": ")",
+  "[": "]",
+  "{": "}",
+};
+
+const CLOSE_TO_OPEN: Record<string, string> = {
+  ")": "(",
+  "]": "[",
+  "}": "{",
+};
+
+interface ProtectedSpan {
+  start: number;
+  end: number;
+}
+
+function collectStringAndCommentSpans(text: string): ProtectedSpan[] {
+  const spans: ProtectedSpan[] = [];
+  const n = text.length;
+  let i = 0;
+
+  while (i < n) {
+    const ch = text[i];
+
+    // Line comment //
+    if (ch === "/" && text[i + 1] === "/") {
+      const nl = text.indexOf("\n", i + 2);
+      const end = nl === -1 ? n : nl;
+      spans.push({ start: i, end });
+      i = end + 1;
+      continue;
+    }
+
+    // Block comment /* ... */
+    if (ch === "/" && text[i + 1] === "*") {
+      const closeIdx = text.indexOf("*/", i + 2);
+      const end = closeIdx === -1 ? n : closeIdx + 2;
+      spans.push({ start: i, end });
+      i = end;
+      continue;
+    }
+
+    // Quoted strings: "...", '...', `...`
+    if (ch === '"' || ch === "'" || ch === "`") {
+      const quote = ch;
+      let j = i + 1;
+      while (j < n) {
+        if (text[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (text[j] === quote) {
+          j++;
+          break;
+        }
+        if (quote !== "`" && text[j] === "\n") {
+          break;
+        }
+        j++;
+      }
+      spans.push({ start: i, end: j });
+      i = j;
+      continue;
+    }
+
+    i++;
+  }
+
+  return spans;
+}
+
+function findContainingSpan(
+  spans: ProtectedSpan[],
+  idx: number,
+): ProtectedSpan | null {
+  for (const s of spans) {
+    if (idx >= s.start && idx < s.end) {
+      return s;
+    }
+    if (s.start > idx) break;
+  }
+  return null;
+}
+
+/**
+ * Finds the matching bracket pair `[openIndex, closeIndex]` adjacent to `cursorOffset`
+ * (checking `cursorOffset - 1` first, then `cursorOffset`, matching VS Code behavior).
+ */
+export function findMatchingBracket(
+  text: string,
+  cursorOffset: number,
+): [number, number] | null {
+  if (!text) return null;
+
+  const candidates = [cursorOffset - 1, cursorOffset];
+  let anchorIdx = -1;
+  let ch = "";
+
+  for (const idx of candidates) {
+    if (idx >= 0 && idx < text.length) {
+      const c = text[idx];
+      if (OPEN_TO_CLOSE[c] || CLOSE_TO_OPEN[c]) {
+        anchorIdx = idx;
+        ch = c;
+        break;
+      }
+    }
+  }
+
+  if (anchorIdx === -1) return null;
+
+  const spans = collectStringAndCommentSpans(text);
+  const anchorSpan = findContainingSpan(spans, anchorIdx);
+  const minScan = anchorSpan ? anchorSpan.start : 0;
+  const maxScan = anchorSpan ? anchorSpan.end - 1 : text.length - 1;
+
+  const isOpen = Boolean(OPEN_TO_CLOSE[ch]);
+  const partner = isOpen ? OPEN_TO_CLOSE[ch] : CLOSE_TO_OPEN[ch];
+  const step = isOpen ? 1 : -1;
+  let depth = 0;
+
+  for (let i = anchorIdx; i >= minScan && i <= maxScan; i += step) {
+    if (!anchorSpan && findContainingSpan(spans, i)) {
+      continue;
+    }
+    const cur = text[i];
+    if (cur === ch) {
+      depth++;
+    } else if (cur === partner) {
+      depth--;
+      if (depth === 0) {
+        return anchorIdx < i ? [anchorIdx, i] : [i, anchorIdx];
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Moves the line(s) spanned by `[selStart, selEnd]` up (`-1`) or down (`1`) within `text`,
+ * returning updated text and shifted selection offsets, or `null` if already at the boundary.
+ */
+export function moveLinesInText(
+  text: string,
+  selStart: number,
+  selEnd: number,
+  direction: -1 | 1,
+): { text: string; selStart: number; selEnd: number } | null {
+  const lines = text.split("\n");
+  if (lines.length <= 1) return null;
+
+  // Compute start offset of each line
+  const lineStarts: number[] = [];
+  let offset = 0;
+  for (let i = 0; i < lines.length; i++) {
+    lineStarts.push(offset);
+    offset += lines[i].length + 1;
+  }
+
+  const findLineIndex = (pos: number) => {
+    const clamped = Math.max(0, Math.min(pos, text.length));
+    for (let i = lineStarts.length - 1; i >= 0; i--) {
+      if (clamped >= lineStarts[i]) return i;
+    }
+    return 0;
+  };
+
+  const startLine = findLineIndex(selStart);
+  let effectiveEnd = selEnd;
+  if (selEnd > selStart && selEnd > 0 && text[selEnd - 1] === "\n") {
+    effectiveEnd = selEnd - 1;
+  }
+  const endLine = findLineIndex(effectiveEnd);
+
+  if (direction === -1 && startLine === 0) return null;
+  if (direction === 1 && endLine >= lines.length - 1) return null;
+
+  const swapLine = direction === -1 ? lines[startLine - 1] : lines[endLine + 1];
+  const blockLines = lines.slice(startLine, endLine + 1);
+  const nextLines = [...lines];
+
+  let delta = 0;
+  if (direction === -1) {
+    nextLines.splice(startLine - 1, blockLines.length + 1, ...blockLines, swapLine);
+    delta = -(swapLine.length + 1);
+  } else {
+    nextLines.splice(startLine, blockLines.length + 1, swapLine, ...blockLines);
+    delta = swapLine.length + 1;
+  }
+
+  return {
+    text: nextLines.join("\n"),
+    selStart: Math.max(0, selStart + delta),
+    selEnd: Math.max(0, selEnd + delta),
+  };
+}

@@ -152,7 +152,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
         title={`Current theme: ${activeOption.name}`}
         aria-haspopup="true"
         aria-expanded={isOpen}
-        className={`p-2 rounded-full border border-border bg-card text-foreground-subtle hover:text-foreground shadow-2xs hover:border-border transition-all cursor-pointer flex items-center justify-center ${className}`}
+        className={`p-2 rounded-full border border-foreground/30 bg-card text-foreground-subtle hover:text-foreground transition-all cursor-pointer flex items-center justify-center ${className}`}
       >
         <ActiveIcon className="w-3.5 h-3.5" />
       </button>
@@ -161,7 +161,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
         <div
           ref={menuRef}
           style={dropdownStyle}
-          className="absolute top-full mt-2 w-52 max-w-[calc(100vw-1.25rem)] bg-card rounded-2xl border border-border shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100 font-manrope"
+          className="absolute top-full mt-2 w-52 max-w-[calc(100vw-1.25rem)] bg-card rounded-2xl border border-border py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100 font-manrope"
         >
           <div className="px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground border-b border-border-subtle">
             Appearance

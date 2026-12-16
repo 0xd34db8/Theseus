@@ -5,7 +5,13 @@ import { SyllabusItem, TopicStatus } from "@/types/syllabus";
 import { TOPIC_STATUS_META } from "@/lib/syllabusUtils";
 import { Check, FileText, Plus, Pencil, Trash2 } from "lucide-react";
 
-const MENU_STATUS_ORDER: TopicStatus[] = ["done", "partial", "barely", "untouched"];
+const MENU_STATUS_ORDER: TopicStatus[] = [
+  "done",
+  "partial",
+  "barely",
+  "out_of_scope",
+  "untouched",
+];
 
 export interface TreeContextMenuProps {
   item: SyllabusItem;

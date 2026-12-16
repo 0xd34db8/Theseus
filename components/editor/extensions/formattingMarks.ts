@@ -16,11 +16,18 @@ import {
 } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { ResizableImage } from "../ResizableImage";
 import { lowlight } from "../lowlight";
 import { CodeBlockComponent } from "../CodeBlockComponent";
 import { isAssetUri } from "@/lib/assets";
+import { findMatchingBracket, moveLinesInText } from "@/lib/codeBrackets";
+import {
+  SectionCollapsePluginKey,
+  computeTopLevelBlocks,
+  getSectionRange,
+} from "./sectionCollapse";
 
 const MAX_INDENT_LEVEL = 8;
 
@@ -337,8 +344,11 @@ export const CustomTable = Table.extend({
   },
 });
 
+const codeBracketMatchKey = new PluginKey("codeBracketMatch");
+
 /**
- * Custom CodeBlock extension with Lowlight syntax highlighting and copy functionality.
+ * Custom CodeBlock extension with Lowlight syntax highlighting, scoped Ctrl+A,
+ * and VS Code-style matching bracket highlight decorations.
  */
 export const CustomCodeBlock = CodeBlockLowlight.extend({
   priority: 150,
@@ -362,6 +372,35 @@ export const CustomCodeBlock = CodeBlockLowlight.extend({
       "Mod-a": selectCodeBlockContents,
       "Mod-A": selectCodeBlockContents,
     };
+  },
+  addProseMirrorPlugins() {
+    const bracketMatchPlugin = new Plugin({
+      key: codeBracketMatchKey,
+      props: {
+        decorations: (state) => {
+          const { selection, doc } = state;
+          if (!selection.empty) return DecorationSet.empty;
+          const { $from } = selection;
+          if ($from.parent.type.name !== this.name) return DecorationSet.empty;
+
+          const blockStart = $from.start();
+          const text = $from.parent.textContent;
+          const matched = findMatchingBracket(text, $from.parentOffset);
+          if (!matched) return DecorationSet.empty;
+
+          const [a, b] = matched;
+          return DecorationSet.create(doc, [
+            Decoration.inline(blockStart + a, blockStart + a + 1, {
+              class: "theseus-bracket-match",
+            }),
+            Decoration.inline(blockStart + b, blockStart + b + 1, {
+              class: "theseus-bracket-match",
+            }),
+          ]);
+        },
+      },
+    });
+    return [...(this.parent?.() || []), bracketMatchPlugin];
   },
   addNodeView() {
     return ReactNodeViewRenderer(CodeBlockComponent);
@@ -826,8 +865,171 @@ function handleCodeBlockTab(editor: any, outdent: boolean): boolean {
   return true;
 }
 
+function moveSelectedLinesOrBlocks(editor: any, direction: -1 | 1): boolean {
+  const { state, view } = editor;
+  const { selection, doc } = state;
+  const { $from, $to } = selection;
+
+  // 1. Inside a code block: move selected line(s) within the code block
+  if ($from.parent.type.name === "codeBlock" && $from.parent === $to.parent) {
+    const blockStart = $from.start();
+    const blockEnd = $from.end();
+    const text = $from.parent.textContent;
+    const moved = moveLinesInText(
+      text,
+      $from.parentOffset,
+      $to.parentOffset,
+      direction,
+    );
+    if (!moved) return true;
+
+    const tr = state.tr.insertText(moved.text, blockStart, blockEnd);
+    const anchor = Math.min(tr.doc.content.size, blockStart + moved.selStart);
+    const head = Math.min(tr.doc.content.size, blockStart + moved.selEnd);
+    tr.setSelection(TextSelection.create(tr.doc, anchor, head));
+    view.dispatch(tr.scrollIntoView());
+    return true;
+  }
+
+  // 2. Inside a list item / task item: swap contiguous selected items within the same parent list
+  let fromListDepth = -1;
+  for (let d = $from.depth; d >= 1; d--) {
+    const name = $from.node(d).type.name;
+    if (name === "listItem" || name === "taskItem") {
+      fromListDepth = d;
+      break;
+    }
+  }
+
+  let toListDepth = -1;
+  for (let d = $to.depth; d >= 1; d--) {
+    const name = $to.node(d).type.name;
+    if (name === "listItem" || name === "taskItem") {
+      toListDepth = d;
+      break;
+    }
+  }
+
+  if (
+    fromListDepth > 1 &&
+    fromListDepth === toListDepth &&
+    $from.before(fromListDepth - 1) === $to.before(toListDepth - 1)
+  ) {
+    const parentListPos = $from.before(fromListDepth - 1);
+    const parentList = $from.node(fromListDepth - 1);
+    if (parentList.childCount > 1) {
+      const startIdx = $from.index(fromListDepth - 1);
+      const endIdx = $to.index(toListDepth - 1);
+      const swapIdx = direction === -1 ? startIdx - 1 : endIdx + 1;
+
+      if (swapIdx >= 0 && swapIdx < parentList.childCount) {
+        const children: Array<{ pos: number; end: number }> = [];
+        let offset = parentListPos + 1;
+        for (let i = 0; i < parentList.childCount; i++) {
+          const child = parentList.child(i);
+          children.push({ pos: offset, end: offset + child.nodeSize });
+          offset += child.nodeSize;
+        }
+
+        const moveFrom = children[startIdx].pos;
+        const moveTo = children[endIdx].end;
+        const swapNode = children[swapIdx];
+        const movingSlice = doc.slice(moveFrom, moveTo).content;
+        const relAnchor = selection.anchor - moveFrom;
+        const relHead = selection.head - moveFrom;
+
+        const tr = state.tr;
+        let newMoveStart = moveFrom;
+        if (direction === -1) {
+          tr.delete(moveFrom, moveTo);
+          tr.insert(swapNode.pos, movingSlice);
+          newMoveStart = swapNode.pos;
+        } else {
+          tr.insert(swapNode.end, movingSlice);
+          tr.delete(moveFrom, moveTo);
+          newMoveStart = swapNode.end - (moveTo - moveFrom);
+        }
+
+        const nextAnchor = Math.min(
+          tr.doc.content.size,
+          Math.max(0, newMoveStart + relAnchor),
+        );
+        const nextHead = Math.min(
+          tr.doc.content.size,
+          Math.max(0, newMoveStart + relHead),
+        );
+        tr.setSelection(TextSelection.create(tr.doc, nextAnchor, nextHead));
+        view.dispatch(tr.scrollIntoView());
+        return true;
+      }
+    }
+  }
+
+  // 3. Top-level blocks (respecting collapsed sections)
+  if (doc.childCount <= 1) return true;
+  const topBlocks = computeTopLevelBlocks(doc);
+  const collapseState = SectionCollapsePluginKey.getState(state);
+  const collapsed = collapseState?.collapsed;
+
+  const visibleUnits: Array<{ pos: number; end: number }> = [];
+  for (let i = 0; i < topBlocks.length; i++) {
+    const b = topBlocks[i];
+    if (b.node.type.name === "heading" && collapsed?.has(b.pos)) {
+      const range = getSectionRange(topBlocks, i);
+      visibleUnits.push({ pos: b.pos, end: range.endPos });
+      i += range.hiddenBlocks.length;
+    } else {
+      visibleUnits.push({ pos: b.pos, end: b.end });
+    }
+  }
+
+  if (visibleUnits.length <= 1) return true;
+
+  const firstUnitIdx = visibleUnits.findIndex(
+    (u) => selection.from >= u.pos && selection.from <= u.end,
+  );
+  const lastUnitIdx = visibleUnits.findIndex(
+    (u) => selection.to >= u.pos && selection.to <= u.end,
+  );
+  if (firstUnitIdx === -1 || lastUnitIdx === -1) return false;
+
+  const swapIdx = direction === -1 ? firstUnitIdx - 1 : lastUnitIdx + 1;
+  if (swapIdx < 0 || swapIdx >= visibleUnits.length) return true;
+
+  const moveFrom = visibleUnits[firstUnitIdx].pos;
+  const moveTo = visibleUnits[lastUnitIdx].end;
+  const swapUnit = visibleUnits[swapIdx];
+  const movingSlice = doc.slice(moveFrom, moveTo).content;
+  const relAnchor = selection.anchor - moveFrom;
+  const relHead = selection.head - moveFrom;
+
+  const tr = state.tr;
+  let newMoveStart = moveFrom;
+  if (direction === -1) {
+    tr.delete(moveFrom, moveTo);
+    tr.insert(swapUnit.pos, movingSlice);
+    newMoveStart = swapUnit.pos;
+  } else {
+    tr.insert(swapUnit.end, movingSlice);
+    tr.delete(moveFrom, moveTo);
+    newMoveStart = swapUnit.end - (moveTo - moveFrom);
+  }
+
+  const nextAnchor = Math.min(
+    tr.doc.content.size,
+    Math.max(0, newMoveStart + relAnchor),
+  );
+  const nextHead = Math.min(
+    tr.doc.content.size,
+    Math.max(0, newMoveStart + relHead),
+  );
+  tr.setSelection(TextSelection.create(tr.doc, nextAnchor, nextHead));
+  view.dispatch(tr.scrollIntoView());
+  return true;
+}
+
 /**
- * Keyboard shortcuts for rich formatting actions and Tab indentation.
+ * Keyboard shortcuts for rich formatting actions, line/block moving, and Tab indentation.
  * Priority is lower than default (100) so Table and ListItem/TaskItem Tab handlers run first.
  */
 export const CustomShortcuts = Extension.create({
@@ -835,8 +1037,8 @@ export const CustomShortcuts = Extension.create({
   priority: 50,
   addKeyboardShortcuts() {
     return {
-      "Mod-Shift-s": () => this.editor.commands.toggleStrike(),
-      "Mod-Shift-S": () => this.editor.commands.toggleStrike(),
+      "Alt-ArrowUp": () => moveSelectedLinesOrBlocks(this.editor, -1),
+      "Alt-ArrowDown": () => moveSelectedLinesOrBlocks(this.editor, 1),
       "Mod-Shift-l": () => this.editor.commands.setTextAlign("left"),
       "Mod-Shift-L": () => this.editor.commands.setTextAlign("left"),
       "Mod-Shift-e": () => this.editor.commands.setTextAlign("center"),

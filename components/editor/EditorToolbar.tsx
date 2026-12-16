@@ -519,7 +519,7 @@ export function EditorToolbar({
         },
         {
           key: "strike",
-          title: "Strikethrough (Ctrl+Shift+S)",
+          title: "Strikethrough",
           active: editor.isActive("strike"),
           onClick: () => editor.chain().focus().toggleStrike().run(),
           Icon: Strikethrough,

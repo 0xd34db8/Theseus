@@ -5,11 +5,12 @@ import {
 } from "@/types/syllabus";
 
 const DB_NAME = "theseus_db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export const STORE_SYLLABI = "syllabi";
 export const STORE_NOTES = "notes";
 export const STORE_ASSETS = "assets";
+export const STORE_FILE_HANDLES = "fileHandles";
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -29,7 +30,16 @@ export function openTheseusDB(): Promise<IDBDatabase> {
     return Promise.reject(new Error("IndexedDB is not available in this environment."));
   }
 
-  if (dbPromise) return dbPromise;
+  if (dbPromise) {
+    return dbPromise.then((db) => {
+      if (db.objectStoreNames.contains(STORE_FILE_HANDLES)) {
+        return db;
+      }
+      db.close();
+      dbPromise = null;
+      return openTheseusDB();
+    });
+  }
 
   dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -56,6 +66,12 @@ export function openTheseusDB(): Promise<IDBDatabase> {
           keyPath: ["syllabusId", "assetId"],
         });
         assetsStore.createIndex("by_syllabusId", "syllabusId", { unique: false });
+      }
+
+      if (!db.objectStoreNames.contains(STORE_FILE_HANDLES)) {
+        db.createObjectStore(STORE_FILE_HANDLES, {
+          keyPath: "syllabusId",
+        });
       }
     };
 
@@ -128,12 +144,16 @@ export async function dbPutSyllabus(syllabus: SyllabusData): Promise<void> {
 
 export async function dbDeleteSyllabusCascade(id: string): Promise<void> {
   const db = await openTheseusDB();
-  const tx = db.transaction(
-    [STORE_SYLLABI, STORE_NOTES, STORE_ASSETS],
-    "readwrite",
-  );
+  const hasFileHandles = db.objectStoreNames.contains(STORE_FILE_HANDLES);
+  const storeNames = hasFileHandles
+    ? [STORE_SYLLABI, STORE_NOTES, STORE_ASSETS, STORE_FILE_HANDLES]
+    : [STORE_SYLLABI, STORE_NOTES, STORE_ASSETS];
+  const tx = db.transaction(storeNames, "readwrite");
 
   tx.objectStore(STORE_SYLLABI).delete(id);
+  if (hasFileHandles) {
+    tx.objectStore(STORE_FILE_HANDLES).delete(id);
+  }
 
   // Delete all notes for this syllabus
   const notesIndex = tx.objectStore(STORE_NOTES).index("by_syllabusId");
@@ -278,4 +298,54 @@ export async function dbWriteSyllabusBundle(
   }
 
   await transactionDone(tx);
+}
+
+// ---------------------------------------------------------------------------
+// File System Access handle store
+// ---------------------------------------------------------------------------
+
+export async function dbGetFileHandle(
+  syllabusId: string,
+): Promise<FileSystemFileHandle | null> {
+  if (!syllabusId) return null;
+  try {
+    const db = await openTheseusDB();
+    if (!db.objectStoreNames.contains(STORE_FILE_HANDLES)) return null;
+    const tx = db.transaction(STORE_FILE_HANDLES, "readonly");
+    const rec = await requestToPromise<
+      { syllabusId: string; handle: FileSystemFileHandle } | undefined
+    >(tx.objectStore(STORE_FILE_HANDLES).get(syllabusId));
+    return rec?.handle ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function dbPutFileHandle(
+  syllabusId: string,
+  handle: FileSystemFileHandle,
+): Promise<void> {
+  if (!syllabusId || !handle) return;
+  try {
+    const db = await openTheseusDB();
+    if (!db.objectStoreNames.contains(STORE_FILE_HANDLES)) return;
+    const tx = db.transaction(STORE_FILE_HANDLES, "readwrite");
+    tx.objectStore(STORE_FILE_HANDLES).put({ syllabusId, handle });
+    await transactionDone(tx);
+  } catch {
+    // Ignore browsers that cannot structured-clone FileSystemFileHandle into IDB
+  }
+}
+
+export async function dbDeleteFileHandle(syllabusId: string): Promise<void> {
+  if (!syllabusId) return;
+  try {
+    const db = await openTheseusDB();
+    if (!db.objectStoreNames.contains(STORE_FILE_HANDLES)) return;
+    const tx = db.transaction(STORE_FILE_HANDLES, "readwrite");
+    tx.objectStore(STORE_FILE_HANDLES).delete(syllabusId);
+    await transactionDone(tx);
+  } catch {
+    // Ignore IDB errors when removing stale file handles
+  }
 }

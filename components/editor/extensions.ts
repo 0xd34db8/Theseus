@@ -26,6 +26,7 @@ import {
   SectionCollapse,
   SectionCollapsePluginKey,
 } from "./extensions/sectionCollapse";
+import { TopicMention } from "./extensions/topicMention";
 import {
   CustomParagraph,
   CustomHeading,
@@ -59,6 +60,7 @@ export {
   SearchHighlightPluginKey,
   SectionCollapse,
   SectionCollapsePluginKey,
+  TopicMention,
   CustomParagraph,
   CustomHeading,
   CustomTable,
@@ -168,6 +170,7 @@ export function createTipTapExtensions(
     }),
     CustomShortcuts,
     SectionCollapse,
+    TopicMention,
   ];
 
   if (options?.placeholder) {

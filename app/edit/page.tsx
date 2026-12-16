@@ -29,7 +29,8 @@ import {
   updateItemInTree,
   deleteItemFromTree,
   addItemToTree,
-  exportSyllabusAsFile,
+  saveSyllabusToDevice,
+  preloadSyllabusFileHandle,
 } from "@/lib/syllabusUtils";
 import { useTreeHistory } from "@/hooks/useTreeHistory";
 import { useResizablePane } from "@/hooks/useResizablePane";
@@ -58,6 +59,7 @@ export default function EditPage() {
   const [isLoadingNote, setIsLoadingNote] = useState<boolean>(false);
   const noteCacheRef = useRef<Map<string, TopicNote>>(new Map());
   const pendingWriteRef = useRef<Promise<unknown>>(Promise.resolve());
+  const isSavingRef = useRef<boolean>(false);
 
   const activeEditorFlushRef = useRef<(() => void) | null>(null);
   const [editorSearchQuery, setEditorSearchQuery] = useState<string>("");
@@ -74,7 +76,11 @@ export default function EditPage() {
   const [mobileTab, setMobileTab] = useState<"tree" | "editor">("tree");
   const [activePanel, setActivePanel] = useState<"tree" | "editor">("tree");
   const [storageError, setStorageError] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    id: number;
+    message: string;
+    variant: "error" | "success";
+  } | null>(null);
 
   const cacheNote = useCallback((topicId: string, note: TopicNote) => {
     const cache = noteCacheRef.current;
@@ -266,7 +272,11 @@ export default function EditPage() {
     const loadInitial = async () => {
       const pendingToast = consumePendingToast();
       if (pendingToast && !cancelled) {
-        setToastMessage(pendingToast);
+        setToast({
+          id: Date.now(),
+          message: pendingToast,
+          variant: "error",
+        });
       }
 
       const activeId = getActiveSyllabusId();
@@ -284,6 +294,9 @@ export default function EditPage() {
       noteCacheRef.current.clear();
       setSyllabus(active);
       syllabusRef.current = active;
+      if (active.id) {
+        void preloadSyllabusFileHandle(active.id);
+      }
       if (active.items && active.items.length > 0) {
         setSelectedTopicId(active.items[0].id);
       }
@@ -394,30 +407,45 @@ export default function EditPage() {
     };
   }, [syllabus.fileName]);
 
-  const handleExport = useCallback(async () => {
-    if (activeEditorFlushRef.current) {
-      activeEditorFlushRef.current();
+  const handleExport = useCallback(async (forcePicker = false) => {
+    if (isSavingRef.current) return;
+    isSavingRef.current = true;
+    try {
+      activeEditorFlushRef.current?.();
+      const result = await saveSyllabusToDevice(syllabusRef.current, {
+        forcePicker,
+        beforeBuild: async () => {
+          await pendingWriteRef.current;
+        },
+      });
+      if (result.saved && result.fileName) {
+        setToast({
+          id: Date.now(),
+          message: `Saved ${result.fileName}`,
+          variant: "success",
+        });
+      }
+    } finally {
+      isSavingRef.current = false;
     }
-    await pendingWriteRef.current;
-    await exportSyllabusAsFile(syllabusRef.current);
   }, []);
 
-  // Export as .theseus on Ctrl+S / Cmd+S (strictly ignoring Shift/Alt modifiers such as Ctrl+Shift+S strikethrough)
+  // Save directly on Ctrl+S / Cmd+S, or open Save As picker on Ctrl+Shift+S / Cmd+Shift+S
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
         (e.ctrlKey || e.metaKey) &&
-        !e.shiftKey &&
         !e.altKey &&
-        !e.defaultPrevented &&
-        e.key.toLowerCase() === "s"
+        (e.key.toLowerCase() === "s" || e.code === "KeyS")
       ) {
         e.preventDefault();
-        void handleExport();
+        e.stopPropagation();
+        if (e.repeat) return;
+        void handleExport(e.shiftKey);
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [handleExport]);
 
   // Toggle item expanded state
@@ -643,7 +671,7 @@ export default function EditPage() {
           onFindNext={() => searchActionsRef.current?.findNext()}
           onFindPrev={() => searchActionsRef.current?.findPrev()}
           onExport={() => {
-            void handleExport();
+            void handleExport(true);
           }}
           onApiKeyClick={() => setIsApiKeyModalOpen(true)}
           apiKeyConfigured={Boolean(apiKey)}
@@ -664,7 +692,7 @@ export default function EditPage() {
               <button
                 type="button"
                 onClick={() => {
-                  void handleExport();
+                  void handleExport(true);
                 }}
                 className="px-2.5 py-1 rounded-md border border-red-500/30 hover:bg-red-500/10 text-red-500 font-medium transition-colors cursor-pointer"
               >
@@ -823,6 +851,12 @@ export default function EditPage() {
               onRegisterFlush={(flush) => {
                 activeEditorFlushRef.current = flush;
               }}
+              syllabusItems={syllabus.items}
+              onSelectTopicById={(topicId) => {
+                activeEditorFlushRef.current?.();
+                setSelectedTopicId(topicId);
+                setMobileTab("editor");
+              }}
             />
           </div>
         </div>
@@ -852,11 +886,14 @@ export default function EditPage() {
           onKeyUpdated={(key) => setApiKey(key)}
         />
 
-        {/* Toast notification (e.g. partial paste fallback notice) */}
-        {toastMessage && (
+        {/* Toast notification (e.g. save confirmation or error notice) */}
+        {toast && (
           <Toast
-            message={toastMessage}
-            onClose={() => setToastMessage(null)}
+            key={toast.id}
+            message={toast.message}
+            variant={toast.variant}
+            duration={toast.variant === "success" ? 2600 : 5000}
+            onClose={() => setToast(null)}
           />
         )}
       </main>

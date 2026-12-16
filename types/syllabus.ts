@@ -1,4 +1,4 @@
-export type TopicStatus = "done" | "partial" | "barely" | "untouched";
+export type TopicStatus = "done" | "partial" | "barely" | "out_of_scope" | "untouched";
 
 export interface NoteComment {
   id: string;

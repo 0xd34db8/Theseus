@@ -49,10 +49,12 @@ Theseus organizes curriculum documents into interactive, hierarchical study work
 
 - Dedicated study note workspace for each syllabus topic.
 - TipTap-powered editor with bidirectional Markdown support:
-  - Headings, bold, italic, underline, strikethrough, and text highlighting.
+  - Headings, bold, italic, underline, strikethrough, text highlighting, and font size controls.
   - Ordered lists, bullet lists, and task checkboxes.
-  - Code blocks, blockquotes, and text alignment controls.
-  - Inline image insertion with customizable resizing handles and Notion-style URL embeds.
+  - Content-sized tables, LaTeX/KaTeX formulas, footnotes, definition lists, blockquotes, and text alignment controls.
+  - Fenced code blocks with syntax highlighting, client-side formatting, matching bracket highlights, and fullscreen editing.
+  - Inline image insertion with side-by-side rows, crop modal, resizing handles, PNG clipboard copying, and Notion-style URL embeds.
+  - Notion-style block gutter controls (`+` and drag/actions handle) and `@` topic mention links across the syllabus.
 - Nested sub-sections drawer for attaching targeted topic questions, clarifications, derivations, and sectional breakdowns.
 - Dual-mode syllabus tree with interactive visual hierarchy and live JSON tree editing with syntax highlighting.
 - Non-destructive tree undo and redo that preserves topic note content across structural changes.
@@ -95,7 +97,7 @@ Theseus eliminates this boundary by merging curriculum structure and topic notes
    The syllabus tree functions as both the curriculum outline and the navigation index. Selecting any topic in the tree immediately opens its dedicated note pane side by side, ensuring notes are always anchored to their curriculum context.
 
 2. **At-a-Glance Intake & Retrieval**:
-   Learners can assess their entire course standing in seconds. Dedicated note indicators show exactly which topics have attached study summaries, while color-coded completion chips (Done, Partially, Barely, Untouched) provide instant visibility into course mastery without opening individual documents.
+   Learners can assess their entire course standing in seconds. Dedicated note indicators show exactly which topics have attached study summaries, while color-coded completion chips (Done, Partially, Barely, Out of scope, Untouched) provide instant visibility into course mastery without opening individual documents.
 
 3. **Contextual Knowledge Chunking**:
    Rather than allowing notes to accumulate into unstructured, monolithic files, Theseus encourages concise, topic-scoped documentation. Secondary details, problem sets, and derivations live in the topic's floating sub-sections drawer, keeping primary notes clean and high-yield.
@@ -124,7 +126,7 @@ Theseus eliminates this boundary by merging curriculum structure and topic notes
 - **Resizable Split Panes**: Drag the divider handle between the tree and editor to adjust pane width with persistence in `localStorage`; hover to reveal the subtle divider line and floating reset button (or double-click) to restore default responsive sizing.
 - **Note Indicator**: Displays a dedicated note icon beside topics containing study notes.
 - **Inline Renaming**: Double-click any topic in the tree to edit its title directly (`Enter` to save, `Esc` to cancel).
-- **Context Menu**: Click the options button (`...`) on any topic to update progress status (Done, Partially, Barely, Untouched), toggle note creation/removal, create a subtopic, rename, or delete the topic.
+- **Context Menu**: Click the options button (`...`) on any topic to update progress status (Done, Partially, Barely, Out of scope, Untouched), toggle note creation/removal, create a subtopic, rename, or delete the topic.
 - **Tree Undo & Redo**: Dedicated undo (`Ctrl+Z`) and redo (`Ctrl+Y`) controls for structural tree changes with note preservation—reverting or advancing tree structures never overwrites or erases user note content.
 - **Topic Creation**: Add topics at the root level or add nested subtopics at any tier.
 
@@ -146,16 +148,23 @@ Theseus eliminates this boundary by merging curriculum structure and topic notes
   <img src="showcase/Diagram.png" alt="Topic Note Workspace with Diagram Support" />
 </p>
 
-- **Rich Text Editor**: Powered by TipTap with bidirectional GitHub-flavored Markdown support.
+- **Rich Text Editor**: Powered by TipTap with bidirectional GitHub-flavored Markdown support and an empty-note chip guide listing supported Markdown shortcuts.
 - **Comprehensive Formatting Toolbar**:
   - History: Undo and Redo.
-  - Style Selector: Normal text, Heading 1, Heading 2, Heading 3.
+  - Size Combobox: Unified font and media item size control.
   - Inline Marks: Bold, Italic, Underline, Strikethrough, Highlight marker, Inline code.
-  - Lists & Blocks: Bullet list, Numbered list, Task checklist, Blockquote, Code block, Horizontal divider.
+  - Lists & Blocks: Bullet list, Numbered list, Task checklist, Blockquote, Code block, Horizontal divider, Content-sized Table picker, and LaTeX Formula insertion.
   - Alignment: Left, Center, Right, Justify.
   - Clear formatting.
+- **Block Controls & Line Reordering**:
+  - Left-gutter `+` button inserts an empty line directly below the hovered block, and the `⋮⋮` placement handle supports drag-and-drop reordering, move up/down, duplicate, delete, turn-into conversions, and `Ctrl+/` (`Cmd+/`) menu access.
+  - `Alt+ArrowUp` / `Alt+ArrowDown` moves lines inside code blocks, list items, or top-level blocks up and down.
+- **Topic Mentions (`@`)**: Type `@` anywhere in a note to open a searchable floating topic menu and insert clickable `@Topic` chips that jump directly to the referenced topic.
+- **Enhanced Fenced Code Blocks**: Syntax highlighting (`lowlight`), one-click client-side **Format** (beautify) across major languages, code-block-scoped `Ctrl+A`, VS Code-style **matching bracket highlighting**, and a **fullscreen code editor/viewer** with line numbers.
+- **Collapsible Sections, Section Tracker & Reading Mode**: Collapse/expand heading sections, navigate via the right-edge Section Tracker rail, and switch to distraction-free Reading Mode.
 - **Media & Diagram Handling**:
-  - Drag-and-drop, clipboard paste, or image cropping with automatic client-side **WebP compression** (capped at 1920px width) stored as binary Blobs in IndexedDB and referenced via lightweight `theseus-asset://` URIs.
+  - Drag-and-drop, clipboard paste, side-by-side image rows, or image cropping with automatic client-side **WebP compression** (capped at 1920px width) stored as binary Blobs in IndexedDB and referenced via lightweight `theseus-asset://` URIs.
+  - Copying an image (`Ctrl+C` or toolbar Copy button) places a real PNG image on the system clipboard so pasting works both outside and inside the editor.
   - Notion-style floating embed pill when pasting external image URLs.
   - Visual resize handles with alignment persistence serialized directly to Markdown.
   - Native diagram rendering and visual note attachments.
@@ -165,8 +174,8 @@ Theseus eliminates this boundary by merging curriculum structure and topic notes
 </p>
 
 - **Inline Topic Renaming**: Click the centered topic heading in the editor to rename the topic in-place.
-- **Topic Status Selector**: Update completion tier (Untouched, Barely, Partially, Done) directly from the editor header.
-- **Fullscreen Mode**: Toggle distraction-free fullscreen writing via the expand button or keyboard (`Esc` to exit).
+- **Topic Status Selector**: Update completion tier (Untouched, Barely, Partially, Done, Out of scope) directly from the editor header.
+- **Fullscreen Mode**: Toggle distraction-free fullscreen writing via the expand button or keyboard (`Ctrl+ArrowUp` / `Cmd+ArrowUp`, `Esc` to exit).
 - **Debounced Autosave**: Automatic local persistence without manual save triggers.
 
 ### Subsections Drawer (Supplementary Notes)
@@ -192,16 +201,16 @@ Theseus eliminates this boundary by merging curriculum structure and topic notes
 
 ### Portable File Format, Local-First Storage & Recent Files
 
-- **Normalized IndexedDB Persistence**: Syllabi, topic notes, and binary image assets live in three separate IndexedDB object stores (`syllabi`, `notes`, `assets`) inside `theseus_db`. Only the lightweight syllabus tree stays in memory, and only the currently selected topic's note is loaded (with an in-memory LRU cache) and written on autosave.
-- **ZIP-Backed `.theseus` Archives**: Exported `.theseus` files are standard ZIP containers (`fflate`) bundling `manifest.json`, `tree.json`, per-topic Markdown files (`notes/*.md`), optional sub-section comments (`notes/*.comments.json`), and raw binary WebP images (`assets/*`)—avoiding Base64 bloat and monolithic JSON parsing.
-- **Native File Dialog**: Integration with the browser File System Access API (`showSaveFilePicker`) for native save dialogs with automatic download fallback.
+- **Normalized IndexedDB Persistence**: Syllabi, topic notes, binary image assets, and saved file handles live in four separate IndexedDB object stores (`syllabi`, `notes`, `assets`, `fileHandles`) inside `theseus_db`. Only the lightweight syllabus tree stays in memory, and only the currently selected topic's note is loaded (with an in-memory LRU cache) and written on autosave.
+- **ZIP-Backed `.theseus` Archives**: Exported `.theseus` files are standard ZIP archives (`fflate`) bundling `manifest.json`, `tree.json`, per-topic Markdown files (`notes/*.md`), optional sub-section comments (`notes/*.comments.json`), and raw binary WebP images (`assets/*`)—avoiding Base64 bloat and monolithic JSON parsing.
+- **Direct Save & Native File Dialog**: Uses the browser File System Access API (`showSaveFilePicker`) and persists the chosen `FileSystemFileHandle` per syllabus so `Ctrl+S` / `Cmd+S` saves directly to the previously saved `.theseus` file with a `"Saved <filename>"` toast confirmation (while `Export .theseus` opens Save As), with automatic download fallback where unsupported.
 - **Recent Files Dashboard**: Loads lightweight syllabus metadata from IndexedDB with real-time completion percentages and topic counts—without hydrating note bodies or images.
 - **Confirmation & Undo**: Delete confirmation dialog with an instant inline Undo action that restores the syllabus along with all its notes and assets.
 
 ### Design System & Theme Engine
 
 - **Semantic Design Tokens**: Built on pure CSS custom properties for background, foreground, card, subtle, border, primary, accent, and status tokens.
-- **Theme Modes**: Supports Light, Dark (Obsidian Charcoal), and System preferences.
+- **Theme Modes**: Supports Light, Dark (Obsidian Charcoal), Sepia (Warm Reading Paper), Nord (Polar Slate Blue), Midnight (AMOLED), Forest (Calm Evergreen), and System preferences.
 - **Zero Flash of Unstyled Content**: Pre-hydration bootstrap script ensures seamless theme rendering on page load.
 
 ---
@@ -212,14 +221,15 @@ Theseus eliminates this boundary by merging curriculum structure and topic notes
   <img src="showcase/Progress.png" alt="Progress Breakdown Popover" />
 </p>
 
-| Status             | Color Marker | Description                                             |
-| :----------------- | :----------- | :------------------------------------------------------ |
-| **Done**           | Blue         | Topics fully reviewed, summarized, and understood.      |
-| **Partially Done** | Green        | Topics actively in progress or partially completed.     |
-| **Barely Done**    | Red          | Topics briefly reviewed or requiring significant study. |
-| **Untouched**      | Neutral      | Topics yet to be started.                               |
+| Status             | Color Marker   | Description                                                                   |
+| :----------------- | :------------- | :---------------------------------------------------------------------------- |
+| **Done**           | Blue           | Topics fully reviewed, summarized, and understood.                            |
+| **Partially Done** | Green          | Topics actively in progress or partially completed.                           |
+| **Barely Done**    | Red            | Topics briefly reviewed or requiring significant study.                       |
+| **Out of scope**   | Charcoal/Gray  | Topics excluded from the active study scope (omitted from `% done` total).    |
+| **Untouched**      | Neutral        | Topics yet to be started.                                                     |
 
-The interactive status indicator chip in the workspace footer displays the real-time completion percentage (percentage of topics marked Done) and expands into a comprehensive breakdown popover showing item distributions across each progress tier.
+The interactive status indicator chip in the workspace footer displays the real-time completion percentage (percentage of in-scope topics marked Done) and expands into a comprehensive breakdown popover showing item distributions across each progress tier.
 
 ---
 
@@ -258,7 +268,7 @@ The interactive status indicator chip in the workspace footer displays the real-
 - `npm run dev`: Starts the Next.js development server.
 - `npm run build`: Generates an optimized production build.
 - `npm run start`: Runs the built production server.
-- `npm run lint`: Runs ESLint code quality checks.
+- `npm run lint`: Runs TypeScript compiler type verification (`tsc --noEmit`).
 - `npm run typecheck`: Runs TypeScript compiler type verification (`tsc --noEmit`).
 - `npm run prepare`: Configures Husky Git hooks.
 
@@ -299,7 +309,13 @@ Theseus provides flexible AI options. Users can configure API credentials direct
 | :------------------------- | :--------------------- | :--------------------------------------------------------------------------------- |
 | `Cmd+V` / `Ctrl+V`         | Homepage               | Instantly parse clipboard syllabus JSON and open workspace                         |
 | `Cmd+F` / `Ctrl+F`         | Workspace / Fullscreen | Focus search for the active pane or open fullscreen note search                    |
-| `Cmd+S` / `Ctrl+S`         | Workspace              | Export current syllabus as native `.theseus` file                                  |
+| `Cmd+S` / `Ctrl+S`         | Workspace              | Direct save to previously chosen `.theseus` file (or Save As on first save)       |
+| `Cmd+Shift+S` / `Ctrl+Shift+S` | Workspace          | Save As — open file picker to choose a new `.theseus` location                     |
+| `Cmd+ArrowUp` / `Ctrl+ArrowUp` | Note Editor        | Toggle note fullscreen                                                             |
+| `Alt+ArrowUp` / `Alt+ArrowDown` | Note Editor / Code | Move line(s) or block(s) upward / downward                                         |
+| `Cmd+/` / `Ctrl+/`         | Note Editor            | Open block actions menu for the current line                                       |
+| `Cmd+A` / `Ctrl+A`         | Code Block             | Select only the active code block's contents                                       |
+| `@`                        | Note Editor            | Open searchable topic mention menu                                                 |
 | `Cmd+Z` / `Ctrl+Z`         | Syllabus Tree          | Undo structural tree change (preserves note content)                               |
 | `Cmd+Y` / `Ctrl+Y`         | Syllabus Tree          | Redo structural tree change (preserves note content)                               |
 | `Cmd+Enter` / `Ctrl+Enter` | JSON Tree Editor       | Apply valid JSON and return to visual tree                                         |
@@ -307,14 +323,13 @@ Theseus provides flexible AI options. Users can configure API credentials direct
 | `Cmd+B` / `Ctrl+B`         | Note Editor            | Toggle bold formatting                                                             |
 | `Cmd+I` / `Ctrl+I`         | Note Editor            | Toggle italic formatting                                                           |
 | `Cmd+U` / `Ctrl+U`         | Note Editor            | Toggle underline formatting                                                        |
-| `Cmd+Shift+S`              | Note Editor            | Toggle strikethrough                                                               |
 | `Cmd+Shift+9`              | Note Editor            | Toggle task checklist                                                              |
 | `Cmd+Shift+L`              | Note Editor            | Align text left                                                                    |
 | `Cmd+Shift+E`              | Note Editor            | Align text center                                                                  |
 | `Cmd+Shift+R`              | Note Editor            | Align text right                                                                   |
 | `Cmd+Shift+J`              | Note Editor            | Align text justify                                                                 |
 | `Cmd+Enter`                | Subsections Drawer     | Save and submit sub-section note                                                   |
-| `Esc`                      | Editor / Modals        | Discard JSON edits / Dismiss innermost modal, popover, or drawer / Exit fullscreen |
+| `Esc`                      | Editor / Modals        | Clear and unfocus Find / Discard JSON edits / Dismiss active modal or menu / Exit fullscreen |
 | Double-Click               | Syllabus Tree          | Rename topic in-place                                                              |
 | Double-Click               | Subsections Drawer     | Edit existing sub-section in-place                                                 |
 
@@ -330,7 +345,8 @@ Theseus follows an Excalidraw-style local-first architecture backed by IndexedDB
 | :----------- | :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `syllabi`    | `id`                    | Syllabus metadata + lightweight topic tree (`id`, `title`, `status`, `hasNote`, `isExpanded`, `children`). No note bodies or images.                                                                    |
 | `notes`      | `[syllabusId, topicId]` | Individual `TopicNote` records (`content` Markdown + optional `subComments`). Loaded on demand and saved independently per topic.                                                                       |
-| `assets`     | `[syllabusId, assetId]` | Content-hashed, WebP-compressed binary image `Blob`s (max 1920px width, deduplicated per syllabus). Referenced in Markdown via `theseus-asset://<assetId>` and resolved to `ObjectURL`s at render time. |
+| `assets`      | `[syllabusId, assetId]` | Content-hashed, WebP-compressed binary image `Blob`s (max 1920px width, deduplicated per syllabus). Referenced in Markdown via `theseus-asset://<assetId>` and resolved to `ObjectURL`s at render time. |
+| `fileHandles` | `syllabusId`            | Persisted `FileSystemFileHandle` references enabling direct `Ctrl+S` / `Cmd+S` saves back to the previous `.theseus` file on disk.                                                                   |
 
 Tiny preferences (theme, resizable pane width, active syllabus ID, and LLM API config) remain in `localStorage`.
 
@@ -386,21 +402,34 @@ Theseus/
 │       └── page.tsx             # Main study workspace: tree view and note editor
 ├── components/
 │   ├── editor/                  # Study workspace components
+│   │   ├── extensions/          # Custom TipTap extensions (collapsible sections, mentions, search, formatting)
+│   │   ├── BlockHandle.tsx      # Left-gutter + and drag/actions block handle
+│   │   ├── CodeBlockComponent.tsx # Syntax-highlighted code block with formatter and fullscreen editor
 │   │   ├── EditorToolbar.tsx    # Unified rich text formatting toolbar
-│   │   ├── extensions.ts        # Modular TipTap extensions and markdown serializers
+│   │   ├── extensions.ts        # Modular TipTap extension stack and Markdown configuration
+│   │   ├── FloatingTextMenu.tsx # Selection-triggered inline formatting menu
+│   │   ├── ImageCropModal.tsx   # Client-side image cropper modal
 │   │   ├── JsonTreeEditor.tsx   # Dual-mode live JSON tree editor with syntax highlighting
-│   │   ├── NoteEditor.tsx       # Main topic note editor with fullscreen and image embed
+│   │   ├── MathNode.tsx         # KaTeX inline and block math node view
+│   │   ├── NoteEditor.tsx       # Main topic note editor with fullscreen, Reading Mode, and image embed
 │   │   ├── ResizableImage.tsx   # Resizable inline image node view with asset URI resolution
+│   │   ├── ResizableMediaFrame.tsx # Shared alignable & resizable wrapper for media blocks
+│   │   ├── SectionTracker.tsx   # Right-edge heading rail and quick-jump popover
 │   │   ├── StatusChip.tsx       # Footer progress breakdown chip and popover
 │   │   ├── SubsectionsDrawer.tsx# Topic supplementary notes and comments drawer
 │   │   ├── SyllabusAssetContext.tsx # Context and hook resolving theseus-asset:// URIs to ObjectURLs
 │   │   ├── SyllabusTree.tsx     # Hierarchical tree viewer with status controls
+│   │   ├── TableMenu.tsx        # Floating table row/column controls
+│   │   ├── TableSizePicker.tsx  # Grid picker for inserting tables
 │   │   ├── TopBar.tsx           # Workspace title bar and search controls
-│   │   └── TreeContextMenu.tsx  # Topic context popover menu
+│   │   ├── TopicMentionMenu.tsx # Searchable @ topic mention popover
+│   │   ├── TopicStatusMenu.tsx  # Editor header status selector popover
+│   │   ├── TreeContextMenu.tsx  # Topic context popover menu
+│   │   └── YoutubeNode.tsx      # Embedded YouTube player node view
 │   ├── home/                    # Homepage sub-components (RecentFileCard)
 │   ├── layout/                  # Shared application header
 │   ├── modals/                  # Universal API key configuration modal
-│   └── ui/                      # Shared UI components (ThemeToggle, NoteIcon, MarkdownRenderer)
+│   └── ui/                      # Shared UI components (ThemeToggle, NoteIcon, MarkdownRenderer, Toast)
 ├── hooks/
 │   ├── useResizablePane.ts      # Persisted split-pane resize state
 │   ├── useTheme.ts              # React useSyncExternalStore theme hook
@@ -408,13 +437,16 @@ Theseus/
 ├── lib/
 │   ├── ai.ts                    # Universal LLM caller and parsing prompt templates
 │   ├── archive.ts               # ZIP-based .theseus archive builder and unpacker (fflate)
-│   ├── assets.ts                # WebP compression, content hashing, and ObjectURL cache
-│   ├── db.ts                    # Normalized IndexedDB wrapper (syllabi, notes, assets stores)
+│   ├── assets.ts                # WebP compression, content hashing, PNG clipboard export, and ObjectURL cache
+│   ├── codeBrackets.ts          # Bracket matching and line-moving utilities for code blocks
+│   ├── codeFormatter.ts         # Client-side multi-language code formatter
+│   ├── db.ts                    # Normalized IndexedDB wrapper (syllabi, notes, assets, fileHandles stores)
 │   ├── fileUtils.ts             # PDF, Word (.docx), TXT, JSON, and .theseus extractors
 │   ├── parser.ts                # JSON sanitizer, tolerant parser, and paste fallback recovery
 │   ├── storage.ts               # Async IndexedDB storage drivers and syllabus ingestion pipeline
-│   ├── syllabusUtils.ts         # Tree traversal, stats calculation, and .theseus export
-│   └── theme.ts                 # Theme bootstrap script and storage observer
+│   ├── syllabusUtils.ts         # Tree traversal, stats calculation, and .theseus save/export
+│   ├── theme.ts                 # Theme bootstrap script and storage observer
+│   └── youtube.ts               # YouTube URL parser and media layout helpers
 ├── public/                      # Static branding assets and icons
 ├── showcase/                    # Visual showcase screenshots, demo video, and UI previews
 └── types/
