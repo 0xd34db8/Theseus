@@ -6,10 +6,15 @@ import { ApiKeyModal } from "@/components/modals/ApiKeyModal";
 import { getApiKey } from "@/lib/storage";
 import { generateNotesWithAI, getNoteGenerationPrompt } from "@/lib/ai";
 import { buildTopicNote } from "@/lib/syllabusUtils";
-import { ingestImageForSyllabus } from "@/lib/assets";
+import {
+  ingestImageForSyllabus,
+  copyImageToClipboard,
+  matchCopiedImageMeta,
+} from "@/lib/assets";
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import type { EditorView } from "@tiptap/pm/view";
-import { Fragment, Slice } from "@tiptap/pm/model";
+import { NodeSelection } from "@tiptap/pm/state";
+import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
 import { dropPoint } from "@tiptap/pm/transform";
 import {
   Edit3,
@@ -45,6 +50,39 @@ import {
   DEFAULT_PASTED_IMAGE_SIZE,
   resolveMediaWidthFromSize,
 } from "./mediaSizePresets";
+
+function getSingleSelectedImage(
+  view: EditorView,
+): { node: PMNode; pos: number } | null {
+  const { selection, doc } = view.state;
+  if (
+    selection instanceof NodeSelection &&
+    selection.node.type.name === "image"
+  ) {
+    return { node: selection.node, pos: selection.from };
+  }
+  if (selection.empty) return null;
+
+  const sliceContent = selection.content().content;
+  if (sliceContent.textBetween(0, sliceContent.size, "", "").trim().length > 0) {
+    return null;
+  }
+
+  let found: { node: PMNode; pos: number } | null = null;
+  let count = 0;
+  doc.nodesBetween(selection.from, selection.to, (node, pos) => {
+    if (node.type.name === "image") {
+      count++;
+      if (count === 1) {
+        found = { node, pos };
+      }
+      return false;
+    }
+    return true;
+  });
+
+  return count === 1 ? found : null;
+}
 
 async function insertImageFile(
   view: EditorView,
@@ -426,6 +464,57 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           flushSaveRef.current();
           return false;
         },
+        copy: (view, event) => {
+          const selectedImage = getSingleSelectedImage(view);
+          if (!selectedImage) return false;
+          const src = String(selectedImage.node.attrs.src || "");
+          if (!src) return false;
+
+          event.preventDefault();
+          const nodeDom = view.nodeDOM(selectedImage.pos) as HTMLElement | null;
+          const imgElement =
+            nodeDom instanceof HTMLImageElement
+              ? nodeDom
+              : (nodeDom?.querySelector("img") ?? null);
+
+          void copyImageToClipboard({
+            src,
+            syllabusId: syllabusIdRef.current,
+            imgElement,
+            width: selectedImage.node.attrs.width,
+            textAlign: selectedImage.node.attrs.textAlign,
+            alt: selectedImage.node.attrs.alt,
+            title: selectedImage.node.attrs.title,
+          });
+          return true;
+        },
+        cut: (view, event) => {
+          const selectedImage = getSingleSelectedImage(view);
+          if (!selectedImage) return false;
+          const src = String(selectedImage.node.attrs.src || "");
+          if (!src) return false;
+
+          event.preventDefault();
+          const nodeDom = view.nodeDOM(selectedImage.pos) as HTMLElement | null;
+          const imgElement =
+            nodeDom instanceof HTMLImageElement
+              ? nodeDom
+              : (nodeDom?.querySelector("img") ?? null);
+
+          void copyImageToClipboard({
+            src,
+            syllabusId: syllabusIdRef.current,
+            imgElement,
+            width: selectedImage.node.attrs.width,
+            textAlign: selectedImage.node.attrs.textAlign,
+            alt: selectedImage.node.attrs.alt,
+            title: selectedImage.node.attrs.title,
+          });
+          if (view.editable) {
+            view.dispatch(view.state.tr.deleteSelection());
+          }
+          return true;
+        },
       },
       handlePaste: (view, event) => {
         const items = Array.from(event.clipboardData?.items || []);
@@ -434,6 +523,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           event.preventDefault();
           const file = imageItem.getAsFile();
           if (file) {
+            const matchedMeta = matchCopiedImageMeta(file.size);
+            if (matchedMeta && view.state.schema.nodes.image) {
+              const node = view.state.schema.nodes.image.create({
+                src: matchedMeta.src,
+                width: matchedMeta.width ?? null,
+                textAlign:
+                  matchedMeta.textAlign || DEFAULT_PASTED_IMAGE_ALIGN,
+                alt: matchedMeta.alt || "",
+                title: matchedMeta.title || null,
+              });
+              view.dispatch(view.state.tr.replaceSelectionWith(node));
+              return true;
+            }
             void insertImageFile(view, file, syllabusIdRef.current);
             return true;
           }

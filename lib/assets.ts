@@ -346,3 +346,163 @@ export async function extractDataUrlsInMarkdown(
     failedCount,
   };
 }
+
+export async function getAssetBlob(
+  syllabusId: string,
+  src: string,
+): Promise<Blob | null> {
+  const assetId = extractAssetId(src);
+  if (!assetId || !syllabusId) return null;
+  try {
+    const record = await dbGetAsset(syllabusId, assetId);
+    return record?.blob ?? null;
+  } catch (err) {
+    console.error("Failed to read asset blob from IndexedDB:", err);
+    return null;
+  }
+}
+
+export async function imageSourceToPngBlob(
+  src: string,
+  syllabusId: string,
+  imgElement?: HTMLImageElement | null,
+): Promise<Blob> {
+  if (
+    imgElement &&
+    imgElement.complete &&
+    imgElement.naturalWidth > 0 &&
+    (isAssetUri(src) || src.startsWith("blob:") || src.startsWith("data:"))
+  ) {
+    const canvas = document.createElement("canvas");
+    canvas.width = imgElement.naturalWidth;
+    canvas.height = imgElement.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.drawImage(imgElement, 0, 0, canvas.width, canvas.height);
+      const pngBlob = await canvasToBlob(canvas, "image/png", 1);
+      if (pngBlob) return pngBlob;
+    }
+  }
+
+  let sourceBlob: Blob | null = null;
+  if (isAssetUri(src)) {
+    sourceBlob = await getAssetBlob(syllabusId, src);
+  } else if (src.startsWith("data:")) {
+    sourceBlob = dataUrlToBlob(src);
+  } else if (src) {
+    const response = await fetch(src);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch image (${response.status})`);
+    }
+    sourceBlob = await response.blob();
+  }
+
+  if (!sourceBlob) {
+    throw new Error("Image source unavailable.");
+  }
+
+  if (sourceBlob.type === "image/png") {
+    return sourceBlob;
+  }
+
+  const img = await loadImageFromBlob(sourceBlob);
+  const nw = img.naturalWidth || img.width;
+  const nh = img.naturalHeight || img.height;
+  if (!nw || !nh) {
+    throw new Error("Image has invalid dimensions.");
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = nw;
+  canvas.height = nh;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Canvas 2D context unavailable.");
+  }
+  ctx.drawImage(img, 0, 0, nw, nh);
+  const pngBlob = await canvasToBlob(canvas, "image/png", 1);
+  if (!pngBlob) {
+    throw new Error("Failed to encode image as PNG.");
+  }
+  return pngBlob;
+}
+
+export interface CopiedImageMeta {
+  pngSize: number;
+  src: string;
+  width?: number | null;
+  textAlign?: string | null;
+  alt?: string | null;
+  title?: string | null;
+  copiedAt: number;
+}
+
+let lastCopiedImageMeta: CopiedImageMeta | null = null;
+const COPIED_IMAGE_META_TTL_MS = 5 * 60 * 1000;
+
+export function matchCopiedImageMeta(pngSize: number): CopiedImageMeta | null {
+  if (!lastCopiedImageMeta) return null;
+  if (Date.now() - lastCopiedImageMeta.copiedAt > COPIED_IMAGE_META_TTL_MS) {
+    lastCopiedImageMeta = null;
+    return null;
+  }
+  if (lastCopiedImageMeta.pngSize !== pngSize) return null;
+  return lastCopiedImageMeta;
+}
+
+export async function copyImageToClipboard(options: {
+  src: string;
+  syllabusId: string;
+  imgElement?: HTMLImageElement | null;
+  width?: number | null;
+  textAlign?: string | null;
+  alt?: string | null;
+  title?: string | null;
+}): Promise<boolean> {
+  if (
+    typeof navigator === "undefined" ||
+    !navigator.clipboard?.write ||
+    typeof ClipboardItem === "undefined"
+  ) {
+    return false;
+  }
+
+  const pngPromise = imageSourceToPngBlob(
+    options.src,
+    options.syllabusId,
+    options.imgElement,
+  ).then((pngBlob) => {
+    lastCopiedImageMeta = {
+      pngSize: pngBlob.size,
+      src: options.src,
+      width: options.width,
+      textAlign: options.textAlign,
+      alt: options.alt,
+      title: options.title,
+      copiedAt: Date.now(),
+    };
+    return pngBlob;
+  });
+
+  try {
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        "image/png": pngPromise,
+      }),
+    ]);
+    return true;
+  } catch {
+    try {
+      const resolvedBlob = await pngPromise;
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "image/png": resolvedBlob,
+        }),
+      ]);
+      return true;
+    } catch (err) {
+      console.error("Failed to copy image to clipboard:", err);
+      return false;
+    }
+  }
+}

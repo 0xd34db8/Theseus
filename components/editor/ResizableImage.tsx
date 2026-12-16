@@ -4,11 +4,15 @@ import React, { useState, useRef, useEffect } from "react";
 import { NodeViewProps, type Editor } from "@tiptap/react";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { Crop } from "lucide-react";
+import { Crop, Copy, Check } from "lucide-react";
 import { ImageCropModal } from "./ImageCropModal";
 import { ResizableMediaFrame } from "./ResizableMediaFrame";
 import { useResolvedAssetUrl, useSyllabusId } from "./SyllabusAssetContext";
-import { ingestImageForSyllabus, isAssetUri } from "@/lib/assets";
+import {
+  ingestImageForSyllabus,
+  isAssetUri,
+  copyImageToClipboard,
+} from "@/lib/assets";
 import {
   DEFAULT_PASTED_IMAGE_ALIGN,
   DEFAULT_PASTED_IMAGE_SIZE,
@@ -96,8 +100,10 @@ export const ResizableImage: React.FC<NodeViewProps> = ({
   deleteNode,
 }) => {
   const [isCropping, setIsCropping] = useState(false);
+  const [copiedImage, setCopiedImage] = useState(false);
   const [sideDropZone, setSideDropZone] = useState<SideDropZone>(null);
   const dropTargetRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
   const syllabusId = useSyllabusId();
   const syllabusIdRef = useRef(syllabusId);
   syllabusIdRef.current = syllabusId;
@@ -269,15 +275,46 @@ export const ResizableImage: React.FC<NodeViewProps> = ({
       minWidth={80}
       deleteLabel="Delete image"
       extraToolbarActions={
-        <button
-          type="button"
-          title="Crop image (or double-click)"
-          disabled={isLoadingAsset || !resolvedSrc}
-          onClick={() => setIsCropping(true)}
-          className="p-1 rounded-md text-foreground-subtle hover:text-foreground hover:bg-subtle transition-colors cursor-pointer disabled:opacity-40"
-        >
-          <Crop className="w-3.5 h-3.5" />
-        </button>
+        <>
+          <button
+            type="button"
+            title={copiedImage ? "Copied image" : "Copy image"}
+            disabled={isLoadingAsset || !resolvedSrc}
+            onClick={() => {
+              if (!rawSrc) return;
+              void copyImageToClipboard({
+                src: rawSrc,
+                syllabusId: syllabusIdRef.current,
+                imgElement: imgRef.current,
+                width: node.attrs.width,
+                textAlign: node.attrs.textAlign,
+                alt: node.attrs.alt,
+                title: node.attrs.title,
+              }).then((ok) => {
+                if (ok) {
+                  setCopiedImage(true);
+                  setTimeout(() => setCopiedImage(false), 1600);
+                }
+              });
+            }}
+            className="p-1 rounded-md text-foreground-subtle hover:text-foreground hover:bg-subtle transition-colors cursor-pointer disabled:opacity-40"
+          >
+            {copiedImage ? (
+              <Check className="w-3.5 h-3.5 text-emerald-500" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+          </button>
+          <button
+            type="button"
+            title="Crop image (or double-click)"
+            disabled={isLoadingAsset || !resolvedSrc}
+            onClick={() => setIsCropping(true)}
+            className="p-1 rounded-md text-foreground-subtle hover:text-foreground hover:bg-subtle transition-colors cursor-pointer disabled:opacity-40"
+          >
+            <Crop className="w-3.5 h-3.5" />
+          </button>
+        </>
       }
     >
       {({ isResizing, isHovered }) => (
@@ -301,6 +338,7 @@ export const ResizableImage: React.FC<NodeViewProps> = ({
             </div>
           ) : (
             <img
+              ref={imgRef}
               src={resolvedSrc || rawSrc}
               alt={node.attrs.alt || ""}
               draggable={Boolean(editor?.isEditable && !isResizing)}

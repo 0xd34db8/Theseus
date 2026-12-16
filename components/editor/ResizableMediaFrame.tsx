@@ -359,7 +359,7 @@ export const ResizableMediaFrame: React.FC<ResizableMediaFrameProps> = ({
 
   return (
     <NodeViewWrapper
-      className={`w-full flex my-3.5 first:mt-0 last:mb-0 select-none ${justifyClass}`}
+      className={`w-full flex my-4 select-none ${justifyClass}`}
       data-align={textAlign}
       data-type={dataType}
     >
