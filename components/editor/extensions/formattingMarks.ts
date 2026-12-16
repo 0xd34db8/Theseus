@@ -15,7 +15,7 @@ import {
   mergeAttributes,
 } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { ResizableImage } from "../ResizableImage";
 import { lowlight } from "../lowlight";
@@ -341,6 +341,28 @@ export const CustomTable = Table.extend({
  * Custom CodeBlock extension with Lowlight syntax highlighting and copy functionality.
  */
 export const CustomCodeBlock = CodeBlockLowlight.extend({
+  priority: 150,
+  addKeyboardShortcuts() {
+    const selectCodeBlockContents = () => {
+      const { state, view } = this.editor;
+      const { $from, $to } = state.selection;
+      if ($from.parent.type.name === this.name && $from.parent === $to.parent) {
+        const start = $from.start();
+        const end = $from.end();
+        view.dispatch(
+          state.tr.setSelection(TextSelection.create(state.doc, start, end)),
+        );
+        return true;
+      }
+      return false;
+    };
+
+    return {
+      ...this.parent?.(),
+      "Mod-a": selectCodeBlockContents,
+      "Mod-A": selectCodeBlockContents,
+    };
+  },
   addNodeView() {
     return ReactNodeViewRenderer(CodeBlockComponent);
   },
