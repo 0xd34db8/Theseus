@@ -515,7 +515,7 @@ export default function EditPage() {
 
     if (nextHasNote) {
       const starterNote = buildTopicNote(target, {
-        content: `### ${target.title}\n\nStart writing notes here...`,
+        content: "",
       });
       cacheNote(itemId, starterNote);
       if (selectedTopicIdRef.current === itemId) {

@@ -180,7 +180,7 @@ export const CustomParagraph = Paragraph.extend({
   addStorage() {
     return {
       markdown: {
-        serialize(state: any, node: any) {
+        serialize(state: any, node: any, parent: any) {
           const align = node.attrs?.textAlign;
           const indent = Number(node.attrs?.indent) || 0;
           if ((align && align !== "left") || indent > 0) {
@@ -191,6 +191,19 @@ export const CustomParagraph = Paragraph.extend({
             state.write(html);
             state.closeBlock(node);
             return;
+          }
+          if (node.childCount === 0) {
+            const isDocOrFragment =
+              parent instanceof Fragment || parent?.type?.name === "doc";
+            const siblingCount =
+              parent instanceof Fragment
+                ? parent.childCount
+                : (parent?.childCount ?? 1);
+            if (isDocOrFragment && siblingCount > 1) {
+              state.write("<p></p>");
+              state.closeBlock(node);
+              return;
+            }
           }
           state.renderInline(node);
           state.closeBlock(node);

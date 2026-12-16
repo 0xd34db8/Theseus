@@ -36,6 +36,7 @@ import {
 import { EditorToolbar } from "./EditorToolbar";
 import { FloatingTextMenu } from "./FloatingTextMenu";
 import { TableMenu } from "./TableMenu";
+import { BlockHandle } from "./BlockHandle";
 import { SectionTracker } from "./SectionTracker";
 import { TopicStatusMenu } from "./TopicStatusMenu";
 import { EmptyNoteView } from "./EmptyNoteView";
@@ -113,6 +114,29 @@ interface NoteEditorProps {
   onRegisterFlush?: (flush: () => void) => void;
 }
 
+const MARKDOWN_SHORTCUT_HINTS: Array<{
+  chips: string[];
+  label: string;
+}> = [
+  { chips: ["#", "##", "###"], label: "Headings 1–6" },
+  { chips: ["-", "*"], label: "Bullet list" },
+  { chips: ["1."], label: "Numbered list" },
+  { chips: ["[ ]"], label: "To-do checklist" },
+  { chips: [">"], label: "Quote" },
+  { chips: ["```"], label: "Code block" },
+  { chips: ["---"], label: "Divider" },
+  { chips: ["**text**"], label: "Bold" },
+  { chips: ["*text*"], label: "Italic" },
+  { chips: ["~~text~~"], label: "Strikethrough" },
+  { chips: ["==text=="], label: "Highlight" },
+  { chips: ["`code`"], label: "Inline code" },
+  { chips: ["$x$"], label: "Inline math" },
+  { chips: ["$$"], label: "Block formula" },
+  { chips: ["[^1]", "[^1]:"], label: "Footnotes" },
+  { chips: ["[text](url)"], label: "Link" },
+  { chips: ["![alt](url)"], label: "Image" },
+];
+
 export const NoteEditor: React.FC<NoteEditorProps> = ({
   syllabusId,
   selectedTopic,
@@ -153,7 +177,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   } | null>(null);
   const fullscreenSearchInputRef = useRef<HTMLInputElement>(null);
   const editorScrollRef = useRef<HTMLDivElement>(null);
+  const editorWrapperRef = useRef<HTMLDivElement>(null);
   const [hasSections, setHasSections] = useState<boolean>(false);
+  const [isEditorEmpty, setIsEditorEmpty] = useState<boolean>(
+    !(activeNote?.content && activeNote.content.trim().length > 0),
+  );
+  const [isComposing, setIsComposing] = useState<boolean>(false);
 
   // Fullscreen toggle & Escape key listener
   const toggleFullscreen = () => {
@@ -382,8 +411,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     extensions: createTipTapExtensions({
       withImages: true,
       withSearchHighlight: true,
-      placeholder:
-        "Start writing notes, or use markdown shortcuts (# for heading, - for list, [ ] for todo)...",
+      placeholder: "Start writing notes...",
     }),
     content: activeNote?.content || "",
     editable: !isReadingMode && !isLoadingNote,
@@ -459,6 +487,43 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (!editor) return;
     editor.setEditable(!isReadingMode && !isLoadingNote, false);
   }, [isReadingMode, isLoadingNote, editor]);
+
+  // Track empty editor & IME composition state for the empty-note Markdown shortcuts overlay
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) {
+      setIsEditorEmpty(true);
+      return;
+    }
+
+    const syncEmpty = () => {
+      if (!editor.isDestroyed) {
+        setIsEditorEmpty(editor.isEmpty);
+      }
+    };
+
+    syncEmpty();
+    editor.on("create", syncEmpty);
+    editor.on("update", syncEmpty);
+    editor.on("transaction", syncEmpty);
+
+    const dom = editor.view?.dom;
+    const handleCompositionStart = () => setIsComposing(true);
+    const handleCompositionEnd = () => {
+      setIsComposing(false);
+      syncEmpty();
+    };
+
+    dom?.addEventListener("compositionstart", handleCompositionStart);
+    dom?.addEventListener("compositionend", handleCompositionEnd);
+
+    return () => {
+      editor.off("create", syncEmpty);
+      editor.off("update", syncEmpty);
+      editor.off("transaction", syncEmpty);
+      dom?.removeEventListener("compositionstart", handleCompositionStart);
+      dom?.removeEventListener("compositionend", handleCompositionEnd);
+    };
+  }, [editor]);
 
   // Handle editor-scoped Undo/Redo shortcuts when this panel is active/highlighted
   useEffect(() => {
@@ -844,11 +909,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         }}
         onCreateNote={() => {
           const newNote = buildTopicNote(selectedTopic, {
-            content: `### ${selectedTopic.title}\n\nStart writing notes, formulas, or insert diagrams here...`,
+            content: "",
           });
           latestMarkdownRef.current = newNote.content;
           isDirtyRef.current = false;
           onSaveNote(selectedTopic.id, newNote);
+          requestAnimationFrame(() => {
+            if (editorRef.current && !editorRef.current.isDestroyed) {
+              editorRef.current.commands.focus("start");
+            }
+          });
         }}
         onAiGenerateNotes={handleAiGenerateNotes}
         onCopyNotePrompt={handleCopyNotePrompt}
@@ -1195,7 +1265,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
         <div
           ref={editorScrollRef}
-          className={`flex-1 overflow-y-auto pl-4 sm:pl-6 md:pl-8 ${
+          className={`flex-1 overflow-y-auto ${
+            isReadingMode
+              ? "pl-4 sm:pl-6 md:pl-8"
+              : "pl-2 sm:pl-3 md:pl-4"
+          } ${
             hasSections
               ? "pr-9 sm:pr-11 md:pr-12"
               : "pr-4 sm:pr-6 md:pr-8"
@@ -1203,8 +1277,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             isReadingMode ? "cursor-default theseus-reading-mode" : "cursor-text"
           }`}
           onClick={(e) => {
+            const clickedTarget = e.target as HTMLElement | null;
+            if (
+              clickedTarget?.closest("[data-block-handle]") ||
+              clickedTarget?.closest("[data-floating-editor-ui]")
+            ) {
+              return;
+            }
             if (isReadingMode) {
-              const target = (e.target as HTMLElement).closest("a");
+              const target = clickedTarget?.closest("a");
               if (target && target.href) {
                 const href = target.getAttribute("href");
                 if (href?.startsWith("#")) {
@@ -1236,15 +1317,58 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           }}
         >
           <div
+            ref={editorWrapperRef}
             className={
               isReadingMode
                 ? "max-w-3xl mx-auto w-full py-2 sm:py-4"
                 : isFullscreen
-                  ? "max-w-4xl mx-auto w-full"
-                  : "w-full"
+                  ? "relative max-w-4xl mx-auto w-full pl-16 sm:pl-[4.5rem]"
+                  : "relative w-full pl-16 sm:pl-[4.5rem]"
             }
           >
+            {!isReadingMode && (
+              <BlockHandle
+                editor={editor}
+                wrapperRef={editorWrapperRef}
+                scrollContainerRef={editorScrollRef}
+              />
+            )}
             <EditorContent editor={editor} />
+            {!isReadingMode &&
+              !isLoadingNote &&
+              isEditorEmpty &&
+              !isComposing && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none select-none absolute top-11 left-16 sm:left-[4.5rem] right-0 max-w-2xl"
+                >
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70 mb-3.5">
+                    Markdown shortcuts
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3">
+                    {MARKDOWN_SHORTCUT_HINTS.map(({ chips, label }) => (
+                      <div
+                        key={label}
+                        className="flex items-center gap-2 min-w-0"
+                      >
+                        <div className="flex items-center gap-1 shrink-0">
+                          {chips.map((chip) => (
+                            <code
+                              key={chip}
+                              className="inline-flex items-center px-1.5 py-0.5 rounded bg-subtle/80 border border-border-subtle font-mono text-[11px] leading-tight text-foreground-subtle"
+                            >
+                              {chip}
+                            </code>
+                          ))}
+                        </div>
+                        <span className="text-xs text-muted-foreground truncate">
+                          {label}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             <FloatingTextMenu editor={editor} isReadingMode={isReadingMode} />
             <TableMenu editor={editor} isReadingMode={isReadingMode} />
           </div>

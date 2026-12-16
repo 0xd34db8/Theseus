@@ -704,19 +704,19 @@ const customComponents: Components = {
     <hr className="my-5 first:mt-0 last:mb-0 border-t border-border-subtle" />
   ),
   table: ({ children }) => (
-    <div className="overflow-x-auto my-3 first:mt-0 last:mb-0 max-w-full border border-border rounded-xl">
-      <table className="w-full text-xs text-left font-manrope border-collapse wrap-break-word">
+    <div className="w-fit max-w-full overflow-x-auto my-3 first:mt-0 last:mb-0 border border-border rounded-xl">
+      <table className="w-auto max-w-full text-xs text-left font-manrope border-collapse wrap-break-word">
         {children}
       </table>
     </div>
   ),
   thead: ({ children }) => (
-    <thead className="bg-subtle border-b border-border text-foreground font-semibold">
+    <thead className="bg-subtle border-b border-border text-foreground font-normal">
       {children}
     </thead>
   ),
   th: ({ children }) => (
-    <th className="px-3 py-2 text-foreground font-semibold border-r border-border last:border-r-0">
+    <th className="px-3 py-2 text-foreground font-normal border-r border-border last:border-r-0">
       {children}
     </th>
   ),

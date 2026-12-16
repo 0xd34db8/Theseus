@@ -134,6 +134,7 @@ export function createTipTapExtensions(
     }),
     CustomTable.configure({
       resizable: true,
+      cellMinWidth: 64,
       HTMLAttributes: {
         class: "theseus-editor-table",
       },
@@ -156,6 +157,7 @@ export function createTipTapExtensions(
     Link.configure({
       openOnClick: false,
       autolink: true,
+      markdownLinks: true,
     }),
     Markdown.configure({
       html: true,
