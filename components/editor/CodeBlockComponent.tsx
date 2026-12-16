@@ -423,7 +423,10 @@ export function CodeBlockComponent({
   );
 
   return (
-    <NodeViewWrapper className="theseus-code-block-wrapper relative my-5 rounded-xl border border-border bg-[#0d1117] dark:bg-[#090d16] text-[#e6edf3] overflow-hidden group font-sans">
+    <NodeViewWrapper
+      spellCheck={false}
+      className="theseus-code-block-wrapper relative my-5 rounded-xl border border-border bg-[#0d1117] dark:bg-[#090d16] text-[#e6edf3] overflow-hidden group font-sans"
+    >
       {/* Code Block Header Toolbar */}
       <div className="flex items-center justify-between px-3.5 py-1.5 bg-[#161b22] dark:bg-[#0d131f] border-b border-border-subtle text-xs select-none">
         <div className="flex items-center gap-2">
@@ -441,9 +444,13 @@ export function CodeBlockComponent({
       </div>
 
       {/* Code Editor Surface */}
-      <pre className="p-4 overflow-x-auto text-xs sm:text-sm font-mono leading-relaxed selection:bg-accent/30 selection:text-white">
+      <pre
+        spellCheck={false}
+        className="p-4 overflow-x-auto text-xs sm:text-sm font-mono leading-relaxed selection:bg-accent/30 selection:text-white"
+      >
         <NodeViewContent
           as={"code" as any}
+          spellCheck={false}
           className={activeLang ? `language-${activeLang}` : ""}
         />
       </pre>

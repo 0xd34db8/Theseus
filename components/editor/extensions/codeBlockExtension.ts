@@ -69,4 +69,7 @@ export const CustomCodeBlock = CodeBlockLowlight.extend({
   },
 }).configure({
   lowlight,
+  HTMLAttributes: {
+    spellcheck: "false",
+  },
 });
