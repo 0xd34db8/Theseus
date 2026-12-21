@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { SyllabusItem, TopicStatus } from "@/types/syllabus";
 import { NoteIcon } from "@/components/ui/NoteIcon";
 import {
@@ -13,7 +13,15 @@ import {
   Undo2,
   Redo2,
   Search,
+  ChevronUp,
+  ChevronDown,
 } from "lucide-react";
+import {
+  isDescendantOf,
+  moveItemInTree,
+  moveItemByOffset,
+  type TreeDropPosition,
+} from "@/lib/syllabusUtils";
 import { TreeContextMenu } from "./TreeContextMenu";
 import { JsonTreeEditor } from "./JsonTreeEditor";
 
@@ -84,6 +92,39 @@ export const SyllabusTree: React.FC<SyllabusTreeProps> = ({
   const [rootInput, setRootInput] = useState("");
   const [editingTopicId, setEditingTopicId] = useState<string | null>(null);
   const [editingTopicTitle, setEditingTopicTitle] = useState("");
+  const [draggedTopicId, setDraggedTopicId] = useState<string | null>(null);
+  const draggedTopicIdRef = useRef<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    targetId: string;
+    position: TreeDropPosition;
+  } | null>(null);
+
+  const isFiltering = Boolean(activeSearchQuery && activeSearchQuery.trim());
+  const canReorder = Boolean(onUpdateItems) && !isFiltering;
+
+  const clearDragState = () => {
+    draggedTopicIdRef.current = null;
+    setDraggedTopicId(null);
+    setDropTarget(null);
+  };
+
+  const handleMoveByOffset = (itemId: string, direction: -1 | 1) => {
+    if (!onUpdateItems || isFiltering) return;
+    const next = moveItemByOffset(items, itemId, direction);
+    if (next !== items) {
+      onUpdateItems(next);
+    }
+  };
+
+  const getDropPosition = (
+    e: React.DragEvent<HTMLDivElement>,
+  ): TreeDropPosition => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relY = (e.clientY - rect.top) / Math.max(rect.height, 1);
+    if (relY < 0.28) return "before";
+    if (relY > 0.72) return "after";
+    return "inside";
+  };
 
   const getMenuPosition = (x: number, y: number) => {
     const menuWidth = 180;
@@ -213,7 +254,12 @@ export const SyllabusTree: React.FC<SyllabusTreeProps> = ({
     return false;
   };
 
-  const renderTreeItem = (item: SyllabusItem, level: number = 0) => {
+  const renderTreeItem = (
+    item: SyllabusItem,
+    level: number = 0,
+    index: number = 0,
+    siblingCount: number = items.length,
+  ) => {
     const hasChildren = Boolean(item.children && item.children.length > 0);
     const isSelected = item.id === selectedTopicId;
     const isExpanded = activeSearchQuery && activeSearchQuery.trim()
@@ -224,12 +270,92 @@ export const SyllabusTree: React.FC<SyllabusTreeProps> = ({
     const matchesSearch = itemMatchesQuery(item, activeSearchQuery);
     if (!matchesSearch) return null;
 
+    const isDragging = draggedTopicId === item.id;
+    const isDropBefore =
+      dropTarget?.targetId === item.id && dropTarget.position === "before";
+    const isDropAfter =
+      dropTarget?.targetId === item.id && dropTarget.position === "after";
+    const isDropInside =
+      dropTarget?.targetId === item.id && dropTarget.position === "inside";
+    const isRowDraggable =
+      canReorder && editingTopicId !== item.id && addingSubtopicToId !== item.id;
+
     return (
-      <div key={item.id} className="relative group select-none">
+      <div
+        key={item.id}
+        className={`relative select-none transition-opacity ${
+          isDragging ? "opacity-40" : ""
+        }`}
+      >
         <div
-          className={`relative flex items-center py-1 text-xs transition-colors rounded-lg group ${
+          draggable={isRowDraggable}
+          onDragStart={(e) => {
+            if (!isRowDraggable) {
+              e.preventDefault();
+              return;
+            }
+            if ((e.target as HTMLElement | null)?.closest("input, button")) {
+              e.preventDefault();
+              return;
+            }
+            e.stopPropagation();
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("application/x-theseus-topic-id", item.id);
+            e.dataTransfer.setData("text/plain", item.id);
+            draggedTopicIdRef.current = item.id;
+            setDraggedTopicId(item.id);
+            setActiveMenuId(null);
+            setContextMenuPosition(null);
+          }}
+          onDragOver={(e) => {
+            if (!canReorder) return;
+            const sourceId = draggedTopicIdRef.current;
+            if (
+              !sourceId ||
+              sourceId === item.id ||
+              isDescendantOf(items, sourceId, item.id)
+            ) {
+              if (dropTarget?.targetId === item.id) {
+                setDropTarget(null);
+              }
+              return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = "move";
+            const nextPos = getDropPosition(e);
+            if (
+              dropTarget?.targetId !== item.id ||
+              dropTarget.position !== nextPos
+            ) {
+              setDropTarget({ targetId: item.id, position: nextPos });
+            }
+          }}
+          onDrop={(e) => {
+            if (!canReorder) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const sourceId =
+              draggedTopicIdRef.current ||
+              e.dataTransfer.getData("application/x-theseus-topic-id");
+            const position =
+              dropTarget?.targetId === item.id
+                ? dropTarget.position
+                : getDropPosition(e);
+            if (sourceId && onUpdateItems) {
+              const next = moveItemInTree(items, sourceId, item.id, position);
+              if (next !== items) {
+                onUpdateItems(next);
+              }
+            }
+            clearDragState();
+          }}
+          onDragEnd={() => {
+            clearDragState();
+          }}
+          className={`relative flex items-center py-1 text-xs transition-colors rounded-lg group/row ${
             level === 0 ? "mt-1 font-medium" : "my-0.5"
-          }`}
+          } ${isDropInside ? "bg-accent/10 ring-1 ring-inset ring-accent/50" : ""}`}
           style={{ paddingLeft: `${Math.max(level * 14, 2)}px` }}
           onContextMenu={(e) => {
             if (editingTopicId === item.id) return;
@@ -240,6 +366,58 @@ export const SyllabusTree: React.FC<SyllabusTreeProps> = ({
             setActiveMenuId(item.id);
           }}
         >
+          {isDropBefore && (
+            <div className="pointer-events-none absolute left-1 right-1 -top-px h-0.5 rounded-full bg-accent z-20" />
+          )}
+          {isDropAfter && (
+            <div className="pointer-events-none absolute left-1 right-1 -bottom-px h-0.5 rounded-full bg-accent z-20" />
+          )}
+
+          {/* Stacked ^ / v reorder buttons squeezed into existing left indent space */}
+          {canReorder && editingTopicId !== item.id && (
+            <div
+              className="absolute top-1/2 -translate-y-1/2 flex flex-col items-center justify-center w-3.5 opacity-0 pointer-events-none group-hover/row:opacity-100 group-hover/row:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity z-10"
+              style={{
+                left: `${
+                  level === 0
+                    ? hasChildren
+                      ? -14
+                      : 2
+                    : hasChildren
+                      ? (level - 1) * 14
+                      : level * 14 - 4
+                }px`,
+              }}
+            >
+              <button
+                type="button"
+                disabled={index === 0}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleMoveByOffset(item.id, -1);
+                }}
+                className="w-3.5 h-2.5 flex items-center justify-center rounded-xs hover:bg-subtle text-muted-foreground hover:text-foreground disabled:opacity-25 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer"
+                title="Move up"
+                aria-label="Move topic up"
+              >
+                <ChevronUp className="w-3 h-3 shrink-0" />
+              </button>
+              <button
+                type="button"
+                disabled={index === siblingCount - 1}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleMoveByOffset(item.id, 1);
+                }}
+                className="w-3.5 h-2.5 flex items-center justify-center rounded-xs hover:bg-subtle text-muted-foreground hover:text-foreground disabled:opacity-25 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer"
+                title="Move down"
+                aria-label="Move topic down"
+              >
+                <ChevronDown className="w-3 h-3 shrink-0" />
+              </button>
+            </div>
+          )}
+
           {/* Collapse/Expand Toggle or Spacer */}
           {hasChildren ? (
             <button
@@ -247,7 +425,7 @@ export const SyllabusTree: React.FC<SyllabusTreeProps> = ({
                 e.stopPropagation();
                 onToggleExpand(item.id);
               }}
-              className="mr-1.5 w-3.5 h-3.5 flex items-center justify-center text-foreground-subtle hover:text-foreground transition-transform cursor-pointer"
+              className="mr-1.5 w-3.5 h-3.5 flex items-center justify-center text-foreground-subtle hover:text-foreground transition-transform cursor-pointer shrink-0"
             >
               {isExpanded ? (
                 <span className="text-[9px] leading-none">▼</span>
@@ -269,7 +447,7 @@ export const SyllabusTree: React.FC<SyllabusTreeProps> = ({
                 setEditingTopicTitle(item.title);
               }
             }}
-            className={`cursor-pointer inline-flex items-center gap-1.5 transition-all ${getTopicPillStyles(
+            className={`cursor-pointer inline-flex items-center gap-1.5 min-w-0 transition-all ${getTopicPillStyles(
               item.status,
               isSelected,
             )}`}
@@ -297,7 +475,7 @@ export const SyllabusTree: React.FC<SyllabusTreeProps> = ({
                 className="px-1.5 py-0.5 text-xs bg-card text-foreground border border-border rounded-sm outline-hidden focus:ring-1 focus:ring-accent font-manrope min-w-[120px]"
               />
             ) : (
-              <span className="leading-relaxed tracking-tight">
+              <span className="leading-relaxed tracking-tight truncate">
                 {item.title}
               </span>
             )}
@@ -308,8 +486,8 @@ export const SyllabusTree: React.FC<SyllabusTreeProps> = ({
             )}
           </div>
 
-          {/* Action buttons (hover) */}
-          <div className="ml-auto opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 pr-1">
+          {/* Action buttons (row hover) */}
+          <div className="ml-auto opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 transition-opacity flex items-center gap-0.5 pr-1 shrink-0">
             {onAddTopic && (
               <button
                 onClick={(e) => {
@@ -411,7 +589,9 @@ export const SyllabusTree: React.FC<SyllabusTreeProps> = ({
               style={{ left: `${Math.max(level * 14 + 11, 10)}px` }}
             />
             <div className="space-y-0.5">
-              {item.children!.map((child) => renderTreeItem(child, level + 1))}
+              {item.children!.map((child, cIdx) =>
+                renderTreeItem(child, level + 1, cIdx, item.children!.length),
+              )}
             </div>
           </div>
         )}
@@ -444,7 +624,54 @@ export const SyllabusTree: React.FC<SyllabusTreeProps> = ({
         />
       ) : (
         <div className="h-full flex flex-col p-4 overflow-y-auto select-none font-manrope">
-          <div className="flex-1 space-y-1 pb-10">
+          <div
+            className="flex-1 space-y-1 pb-10"
+            onDragOver={(e) => {
+              if (!canReorder || items.length === 0) return;
+              const sourceId = draggedTopicIdRef.current;
+              const lastRoot = items[items.length - 1];
+              if (
+                !sourceId ||
+                sourceId === lastRoot.id ||
+                isDescendantOf(items, sourceId, lastRoot.id)
+              ) {
+                return;
+              }
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              if (
+                dropTarget?.targetId !== lastRoot.id ||
+                dropTarget.position !== "after"
+              ) {
+                setDropTarget({ targetId: lastRoot.id, position: "after" });
+              }
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setDropTarget(null);
+              }
+            }}
+            onDrop={(e) => {
+              if (!canReorder || items.length === 0) return;
+              e.preventDefault();
+              const sourceId =
+                draggedTopicIdRef.current ||
+                e.dataTransfer.getData("application/x-theseus-topic-id");
+              const lastRoot = items[items.length - 1];
+              if (sourceId && onUpdateItems) {
+                const next = moveItemInTree(
+                  items,
+                  sourceId,
+                  lastRoot.id,
+                  "after",
+                );
+                if (next !== items) {
+                  onUpdateItems(next);
+                }
+              }
+              clearDragState();
+            }}
+          >
             {/* Top row with permanent left-aligned search bar and right-aligned actions */}
             <div className="flex items-center justify-between gap-2 -mt-1 -mr-1 mb-2.5">
               {/* Permanent Search Bar aligned to the left */}
@@ -532,7 +759,9 @@ export const SyllabusTree: React.FC<SyllabusTreeProps> = ({
                 </div>
               )}
 
-            {items.map((item) => renderTreeItem(item, 0))}
+            {items.map((item, idx) =>
+              renderTreeItem(item, 0, idx, items.length),
+            )}
 
             {/* Inline Add Root Topic */}
             {isAddingRoot && (

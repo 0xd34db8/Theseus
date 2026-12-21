@@ -8,6 +8,9 @@ import {
   updateItemInTree,
   deleteItemFromTree,
   addItemToTree,
+  isDescendantOf,
+  moveItemInTree,
+  moveItemByOffset,
   buildTopicNote,
 } from "@/lib/syllabusUtils";
 import type { SyllabusItem } from "@/types/syllabus";
@@ -159,4 +162,145 @@ test("buildTopicNote preserves metadata and applies overrides", () => {
   assert.equal(note.content, "updated");
   assert.equal(note.subComments?.length, 1);
   assert.ok(note.updatedAt.length > 0);
+});
+
+test("isDescendantOf detects self, direct children, deep descendants, and unrelated nodes", () => {
+  const tree: SyllabusItem[] = [
+    {
+      id: "m1",
+      title: "M1",
+      status: "untouched",
+      hasNote: false,
+      children: [
+        {
+          id: "t1",
+          title: "T1",
+          status: "untouched",
+          hasNote: false,
+          children: [
+            { id: "sub1", title: "Sub1", status: "untouched", hasNote: false },
+          ],
+        },
+      ],
+    },
+    { id: "m2", title: "M2", status: "untouched", hasNote: false },
+  ];
+
+  assert.equal(isDescendantOf(tree, "m1", "m1"), true);
+  assert.equal(isDescendantOf(tree, "m1", "t1"), true);
+  assert.equal(isDescendantOf(tree, "m1", "sub1"), true);
+  assert.equal(isDescendantOf(tree, "m1", "m2"), false);
+  assert.equal(isDescendantOf(tree, "t1", "m1"), false);
+});
+
+test("moveItemInTree reorders siblings, nests inside, moves nested to root, and preserves immutability", () => {
+  const tree = makeSampleTree();
+
+  // Reorder root siblings: move m2 before m1
+  const beforeRoot = moveItemInTree(tree, "m2", "m1", "before");
+  assert.deepEqual(
+    beforeRoot.map((i) => i.id),
+    ["m2", "m1"],
+  );
+  // Original tree untouched
+  assert.deepEqual(
+    tree.map((i) => i.id),
+    ["m1", "m2"],
+  );
+
+  // Reorder nested siblings: move t1 after t2
+  const afterNested = moveItemInTree(tree, "t1", "t2", "after");
+  assert.deepEqual(
+    findItemById(afterNested, "m1")?.children?.map((i) => i.id),
+    ["t2", "t1"],
+  );
+
+  // Nest root item inside another item (auto-expands target)
+  const nested = moveItemInTree(tree, "m2", "t1", "inside");
+  const t1Node = findItemById(nested, "t1");
+  assert.equal(t1Node?.isExpanded, true);
+  assert.deepEqual(
+    t1Node?.children?.map((i) => i.id),
+    ["m2"],
+  );
+  assert.equal(nested.length, 1);
+
+  // Move nested child out to root before m1
+  const outToRoot = moveItemInTree(tree, "t2", "m1", "before");
+  assert.deepEqual(
+    outToRoot.map((i) => i.id),
+    ["t2", "m1", "m2"],
+  );
+  assert.deepEqual(
+    findItemById(outToRoot, "m1")?.children?.map((i) => i.id),
+    ["t1"],
+  );
+
+  // Move last child out leaves parent without empty children array
+  const singleChildTree: SyllabusItem[] = [
+    {
+      id: "p1",
+      title: "P1",
+      status: "untouched",
+      hasNote: false,
+      children: [{ id: "c1", title: "C1", status: "untouched", hasNote: false }],
+    },
+    { id: "p2", title: "P2", status: "untouched", hasNote: false },
+  ];
+  const movedOut = moveItemInTree(singleChildTree, "c1", "p2", "after");
+  assert.equal(findItemById(movedOut, "p1")?.children, undefined);
+  assert.deepEqual(
+    movedOut.map((i) => i.id),
+    ["p1", "p2", "c1"],
+  );
+});
+
+test("moveItemInTree returns original reference on invalid or no-op moves", () => {
+  const tree = makeSampleTree();
+
+  // Self and descendant drops
+  assert.equal(moveItemInTree(tree, "m1", "m1", "before"), tree);
+  assert.equal(moveItemInTree(tree, "m1", "t1", "inside"), tree);
+  assert.equal(moveItemInTree(tree, "m1", "t2", "after"), tree);
+  assert.equal(moveItemInTree(tree, "missing", "m1", "before"), tree);
+  assert.equal(moveItemInTree(tree, "m1", "missing", "before"), tree);
+
+  // Already in target position (no-op)
+  assert.equal(moveItemInTree(tree, "m1", "m2", "before"), tree);
+  assert.equal(moveItemInTree(tree, "m2", "m1", "after"), tree);
+  assert.equal(moveItemInTree(tree, "t2", "m1", "inside"), tree);
+});
+
+test("moveItemByOffset swaps adjacent siblings with children and guards boundaries", () => {
+  const tree = makeSampleTree();
+
+  // Root down
+  const rootDown = moveItemByOffset(tree, "m1", 1);
+  assert.deepEqual(
+    rootDown.map((i) => i.id),
+    ["m2", "m1"],
+  );
+  assert.deepEqual(
+    findItemById(rootDown, "m1")?.children?.map((i) => i.id),
+    ["t1", "t2"],
+  );
+  // Original untouched
+  assert.deepEqual(
+    tree.map((i) => i.id),
+    ["m1", "m2"],
+  );
+
+  // Nested up
+  const nestedUp = moveItemByOffset(tree, "t2", -1);
+  assert.deepEqual(
+    findItemById(nestedUp, "m1")?.children?.map((i) => i.id),
+    ["t2", "t1"],
+  );
+
+  // Boundaries and unknown IDs return exact same reference
+  assert.equal(moveItemByOffset(tree, "m1", -1), tree);
+  assert.equal(moveItemByOffset(tree, "m2", 1), tree);
+  assert.equal(moveItemByOffset(tree, "t1", -1), tree);
+  assert.equal(moveItemByOffset(tree, "t2", 1), tree);
+  assert.equal(moveItemByOffset(tree, "missing", 1), tree);
 });

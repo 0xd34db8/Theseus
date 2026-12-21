@@ -291,6 +291,199 @@ export function addItemToTree(
   });
 }
 
+export type TreeDropPosition = "before" | "after" | "inside";
+
+interface TreeItemLocation {
+  parentId: string | null;
+  index: number;
+  siblings: SyllabusItem[];
+}
+
+function findItemLocation(
+  items: SyllabusItem[],
+  id: string,
+  parentId: string | null = null,
+): TreeItemLocation | null {
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (item.id === id) {
+      return { parentId, index: i, siblings: items };
+    }
+    if (item.children && item.children.length > 0) {
+      const found = findItemLocation(item.children, id, item.id);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function removeItemClean(items: SyllabusItem[], id: string): SyllabusItem[] {
+  let changed = false;
+  const result: SyllabusItem[] = [];
+
+  for (const item of items) {
+    if (item.id === id) {
+      changed = true;
+      continue;
+    }
+    if (item.children && item.children.length > 0) {
+      const nextChildren = removeItemClean(item.children, id);
+      if (nextChildren !== item.children) {
+        changed = true;
+        if (nextChildren.length > 0) {
+          result.push({ ...item, children: nextChildren });
+        } else {
+          const { children: _omit, ...rest } = item;
+          result.push(rest);
+        }
+        continue;
+      }
+    }
+    result.push(item);
+  }
+
+  return changed ? result : items;
+}
+
+function insertItemRelative(
+  items: SyllabusItem[],
+  targetId: string,
+  nodeToInsert: SyllabusItem,
+  position: TreeDropPosition,
+): SyllabusItem[] {
+  let changed = false;
+  const result: SyllabusItem[] = [];
+
+  for (const item of items) {
+    if (item.id === targetId) {
+      changed = true;
+      if (position === "before") {
+        result.push(nodeToInsert, item);
+      } else if (position === "after") {
+        result.push(item, nodeToInsert);
+      } else {
+        result.push({
+          ...item,
+          isExpanded: true,
+          children: [...(item.children || []), nodeToInsert],
+        });
+      }
+      continue;
+    }
+    if (item.children && item.children.length > 0) {
+      const nextChildren = insertItemRelative(
+        item.children,
+        targetId,
+        nodeToInsert,
+        position,
+      );
+      if (nextChildren !== item.children) {
+        changed = true;
+        result.push({ ...item, children: nextChildren });
+        continue;
+      }
+    }
+    result.push(item);
+  }
+
+  return changed ? result : items;
+}
+
+/**
+ * Returns true if candidateId equals ancestorId or exists anywhere within ancestor's subtree.
+ */
+export function isDescendantOf(
+  items: SyllabusItem[],
+  ancestorId: string,
+  candidateId: string,
+): boolean {
+  if (ancestorId === candidateId) return true;
+  const ancestor = findItemById(items, ancestorId);
+  if (!ancestor?.children || ancestor.children.length === 0) return false;
+  return findItemById(ancestor.children, candidateId) !== null;
+}
+
+/**
+ * Moves sourceId relative to targetId ("before", "after", or "inside") immutably.
+ * Returns the original items reference for invalid or no-op moves.
+ */
+export function moveItemInTree(
+  items: SyllabusItem[],
+  sourceId: string,
+  targetId: string,
+  position: TreeDropPosition,
+): SyllabusItem[] {
+  if (!sourceId || !targetId || sourceId === targetId) return items;
+
+  const sourceNode = findItemById(items, sourceId);
+  const targetNode = findItemById(items, targetId);
+  if (!sourceNode || !targetNode) return items;
+  if (isDescendantOf(items, sourceId, targetId)) return items;
+
+  const srcLoc = findItemLocation(items, sourceId);
+  const tgtLoc = findItemLocation(items, targetId);
+  if (!srcLoc || !tgtLoc) return items;
+
+  if (
+    position === "before" &&
+    srcLoc.parentId === tgtLoc.parentId &&
+    srcLoc.index === tgtLoc.index - 1
+  ) {
+    return items;
+  }
+  if (
+    position === "after" &&
+    srcLoc.parentId === tgtLoc.parentId &&
+    srcLoc.index === tgtLoc.index + 1
+  ) {
+    return items;
+  }
+  if (
+    position === "inside" &&
+    srcLoc.parentId === targetId &&
+    srcLoc.index === (targetNode.children?.length ?? 0) - 1
+  ) {
+    return items;
+  }
+
+  const withoutSource = removeItemClean(items, sourceId);
+  return insertItemRelative(withoutSource, targetId, sourceNode, position);
+}
+
+/**
+ * Swaps an item with its adjacent sibling (-1 = up, 1 = down) immutably.
+ * Returns the original items reference if the item is missing or at a boundary.
+ */
+export function moveItemByOffset(
+  items: SyllabusItem[],
+  itemId: string,
+  direction: -1 | 1,
+): SyllabusItem[] {
+  const directIdx = items.findIndex((item) => item.id === itemId);
+  if (directIdx !== -1) {
+    const targetIdx = directIdx + direction;
+    if (targetIdx < 0 || targetIdx >= items.length) {
+      return items;
+    }
+    const next = [...items];
+    [next[directIdx], next[targetIdx]] = [next[targetIdx], next[directIdx]];
+    return next;
+  }
+
+  let changed = false;
+  const next = items.map((item) => {
+    if (!item.children || item.children.length === 0) return item;
+    const nextChildren = moveItemByOffset(item.children, itemId, direction);
+    if (nextChildren !== item.children) {
+      changed = true;
+      return { ...item, children: nextChildren };
+    }
+    return item;
+  });
+
+  return changed ? next : items;
+}
+
 interface PermissionFileHandle extends FileSystemFileHandle {
   queryPermission?: (desc: { mode: "read" | "readwrite" }) => Promise<PermissionState>;
   requestPermission?: (desc: { mode: "read" | "readwrite" }) => Promise<PermissionState>;
