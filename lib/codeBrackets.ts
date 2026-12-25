@@ -196,3 +196,45 @@ export function moveLinesInText(
     selEnd: Math.max(0, selEnd + delta),
   };
 }
+
+/**
+ * Computes the text insertion and relative cursor offset for pressing Enter inside a code block.
+ * Preserves current line indentation, adds an extra indent level after opening delimiters or `:`,
+ * and splits matching bracket pairs (`{}`, `[]`, `()`) with an indented inner line.
+ */
+export function computeCodeEnterEdit(
+  text: string,
+  selStart: number,
+  selEnd: number,
+  indentUnit = "  ",
+): { insert: string; cursorOffset: number } {
+  const lineStart = text.lastIndexOf("\n", Math.max(0, selStart - 1)) + 1;
+  const lineBeforeCursor = text.slice(lineStart, selStart);
+  const indentMatch = lineBeforeCursor.match(/^[ \t]*/);
+  const baseIndent = indentMatch ? indentMatch[0] : "";
+  const trimmedBefore = lineBeforeCursor.trimEnd();
+  const prevChar = trimmedBefore[trimmedBefore.length - 1] ?? "";
+  const nextChar = text[selEnd] ?? "";
+
+  if (prevChar && OPEN_TO_CLOSE[prevChar] === nextChar) {
+    const inner = `\n${baseIndent}${indentUnit}`;
+    return {
+      insert: `${inner}\n${baseIndent}`,
+      cursorOffset: inner.length,
+    };
+  }
+
+  if (prevChar === "{" || prevChar === "[" || prevChar === "(" || prevChar === ":") {
+    const insert = `\n${baseIndent}${indentUnit}`;
+    return {
+      insert,
+      cursorOffset: insert.length,
+    };
+  }
+
+  const insert = `\n${baseIndent}`;
+  return {
+    insert,
+    cursorOffset: insert.length,
+  };
+}

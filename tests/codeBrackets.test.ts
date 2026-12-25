@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findMatchingBracket, moveLinesInText } from "@/lib/codeBrackets";
+import {
+  computeCodeEnterEdit,
+  findMatchingBracket,
+  moveLinesInText,
+} from "@/lib/codeBrackets";
 
 test("findMatchingBracket matches adjacent opening and closing brackets", () => {
   const code = "function foo(a, [b, { c }]) {}";
@@ -107,4 +111,34 @@ test("moveLinesInText returns null at boundaries or single-line text", () => {
   assert.equal(moveLinesInText("only one line", 0, 4, 1), null);
   assert.equal(moveLinesInText("top\nbottom", 0, 0, -1), null);
   assert.equal(moveLinesInText("top\nbottom", 5, 5, 1), null);
+});
+
+test("computeCodeEnterEdit preserves current line indentation and handles opening delimiters", () => {
+  // Plain unindented line
+  assert.deepEqual(computeCodeEnterEdit("const x = 1", 11, 11), {
+    insert: "\n",
+    cursorOffset: 1,
+  });
+
+  // Plain indented line preserves leading spaces/tabs
+  assert.deepEqual(computeCodeEnterEdit("    int x = 1;", 14, 14), {
+    insert: "\n    ",
+    cursorOffset: 5,
+  });
+
+  // Opening brace/bracket/paren/colon adds an extra indent level
+  assert.deepEqual(computeCodeEnterEdit("  if (ok) {", 11, 11), {
+    insert: "\n    ",
+    cursorOffset: 5,
+  });
+  assert.deepEqual(computeCodeEnterEdit("  def fn():", 11, 11), {
+    insert: "\n    ",
+    cursorOffset: 5,
+  });
+
+  // Splitting matching delimiter pairs creates an indented inner line
+  assert.deepEqual(computeCodeEnterEdit("  fn() {}", 8, 8), {
+    insert: "\n    \n  ",
+    cursorOffset: 5,
+  });
 });

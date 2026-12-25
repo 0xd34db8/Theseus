@@ -4,17 +4,21 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { lowlight } from "../lowlight";
 import { CodeBlockComponent } from "../CodeBlockComponent";
-import { findMatchingBracket } from "@/lib/codeBrackets";
+import { computeCodeEnterEdit, findMatchingBracket } from "@/lib/codeBrackets";
 
 const codeBracketMatchKey = new PluginKey("codeBracketMatch");
+const codeClipboardKey = new PluginKey("codeBlockPlainCopy");
 
 /**
  * Custom CodeBlock extension with Lowlight syntax highlighting, scoped Ctrl+A,
+ * smart Enter indentation, plain-text copy/cut (without Markdown fences),
  * and VS Code-style matching bracket highlight decorations.
  */
 export const CustomCodeBlock = CodeBlockLowlight.extend({
   priority: 150,
   addKeyboardShortcuts() {
+    const parentShortcuts = this.parent?.() || {};
+
     const selectCodeBlockContents = () => {
       const { state, view } = this.editor;
       const { $from, $to } = state.selection;
@@ -30,9 +34,32 @@ export const CustomCodeBlock = CodeBlockLowlight.extend({
     };
 
     return {
-      ...this.parent?.(),
+      ...parentShortcuts,
       "Mod-a": selectCodeBlockContents,
       "Mod-A": selectCodeBlockContents,
+      Enter: (props) => {
+        if (parentShortcuts.Enter?.(props)) {
+          return true;
+        }
+        const { state, view } = props.editor;
+        const { $from, $to } = state.selection;
+        if ($from.parent.type.name !== this.name || $from.parent !== $to.parent) {
+          return false;
+        }
+        const edit = computeCodeEnterEdit(
+          $from.parent.textContent,
+          $from.parentOffset,
+          $to.parentOffset,
+        );
+        const tr = state.tr.insertText(edit.insert, $from.pos, $to.pos);
+        const nextPos = Math.min(
+          tr.doc.content.size,
+          $from.pos + edit.cursorOffset,
+        );
+        tr.setSelection(TextSelection.create(tr.doc, nextPos));
+        view.dispatch(tr.scrollIntoView());
+        return true;
+      },
     };
   },
   addProseMirrorPlugins() {
@@ -62,7 +89,68 @@ export const CustomCodeBlock = CodeBlockLowlight.extend({
         },
       },
     });
-    return [...(this.parent?.() || []), bracketMatchPlugin];
+
+    const plainCopyPlugin = new Plugin({
+      key: codeClipboardKey,
+      props: {
+        handleDOMEvents: {
+          copy: (view, event) => {
+            const { selection } = view.state;
+            if (selection.empty) return false;
+            const { $from, $to } = selection;
+            if (
+              $from.parent.type.name !== this.name ||
+              $from.parent !== $to.parent
+            ) {
+              return false;
+            }
+            const selectedText = view.state.doc.textBetween(
+              selection.from,
+              selection.to,
+              "\n",
+            );
+            event.clipboardData?.setData("text/plain", selectedText);
+            event.preventDefault();
+            return true;
+          },
+          cut: (view, event) => {
+            const { selection } = view.state;
+            if (selection.empty) return false;
+            const { $from, $to } = selection;
+            if (
+              $from.parent.type.name !== this.name ||
+              $from.parent !== $to.parent
+            ) {
+              return false;
+            }
+            const selectedText = view.state.doc.textBetween(
+              selection.from,
+              selection.to,
+              "\n",
+            );
+            event.clipboardData?.setData("text/plain", selectedText);
+            event.preventDefault();
+            if (view.editable) {
+              view.dispatch(view.state.tr.deleteSelection());
+            }
+            return true;
+          },
+        },
+        clipboardTextSerializer: (slice) => {
+          if (
+            slice.content.childCount === 1 &&
+            slice.content.firstChild?.type.name === this.name
+          ) {
+            return slice.content.firstChild.textContent;
+          }
+          // Returning null/undefined delegates to subsequent plugins (tiptap-markdown);
+          // prosemirror-view types the prop strictly as returning string.
+          return undefined as unknown as string;
+        },
+      },
+    });
+
+    return [...(this.parent?.() || []), bracketMatchPlugin, plainCopyPlugin];
   },
   addNodeView() {
     return ReactNodeViewRenderer(CodeBlockComponent);

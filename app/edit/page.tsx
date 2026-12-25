@@ -185,7 +185,11 @@ export default function EditPage() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
-        if (document.querySelector('[data-editor-fullscreen="true"]')) {
+        if (
+          document.querySelector(
+            '[data-editor-fullscreen="true"], [data-code-fullscreen="true"]',
+          )
+        ) {
           return;
         }
 
