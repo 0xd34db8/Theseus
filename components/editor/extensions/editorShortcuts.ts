@@ -281,15 +281,42 @@ export const CustomShortcuts = Extension.create({
     return {
       "Alt-ArrowUp": () => moveSelectedLinesOrBlocks(this.editor, -1),
       "Alt-ArrowDown": () => moveSelectedLinesOrBlocks(this.editor, 1),
-      "Mod-Shift-l": () => this.editor.commands.setTextAlign("left"),
-      "Mod-Shift-L": () => this.editor.commands.setTextAlign("left"),
-      "Mod-Shift-e": () => this.editor.commands.setTextAlign("center"),
-      "Mod-Shift-E": () => this.editor.commands.setTextAlign("center"),
-      "Mod-Shift-r": () => this.editor.commands.setTextAlign("right"),
-      "Mod-Shift-R": () => this.editor.commands.setTextAlign("right"),
-      "Mod-Shift-j": () => this.editor.commands.setTextAlign("justify"),
-      "Mod-Shift-J": () => this.editor.commands.setTextAlign("justify"),
-      "Mod-Shift-9": () => this.editor.commands.toggleTaskList(),
+      "Mod-Shift-l": () =>
+        this.editor.isActive("codeBlock")
+          ? true
+          : this.editor.commands.setTextAlign("left"),
+      "Mod-Shift-L": () =>
+        this.editor.isActive("codeBlock")
+          ? true
+          : this.editor.commands.setTextAlign("left"),
+      "Mod-Shift-e": () =>
+        this.editor.isActive("codeBlock")
+          ? true
+          : this.editor.commands.setTextAlign("center"),
+      "Mod-Shift-E": () =>
+        this.editor.isActive("codeBlock")
+          ? true
+          : this.editor.commands.setTextAlign("center"),
+      "Mod-Shift-r": () =>
+        this.editor.isActive("codeBlock")
+          ? true
+          : this.editor.commands.setTextAlign("right"),
+      "Mod-Shift-R": () =>
+        this.editor.isActive("codeBlock")
+          ? true
+          : this.editor.commands.setTextAlign("right"),
+      "Mod-Shift-j": () =>
+        this.editor.isActive("codeBlock")
+          ? true
+          : this.editor.commands.setTextAlign("justify"),
+      "Mod-Shift-J": () =>
+        this.editor.isActive("codeBlock")
+          ? true
+          : this.editor.commands.setTextAlign("justify"),
+      "Mod-Shift-9": () =>
+        this.editor.isActive("codeBlock")
+          ? true
+          : this.editor.commands.toggleTaskList(),
       Tab: () => {
         // Table and ListItem/TaskItem Tab handlers run at priority 100 before this.
         // If we reach here inside a table or list (e.g. first list item cannot sink),

@@ -25,6 +25,13 @@ import {
   findMatchingBracket,
   moveLinesInText,
 } from "@/lib/codeBrackets";
+import {
+  createCodeHistory,
+  pushCodeHistory,
+  undoCodeHistory,
+  redoCodeHistory,
+  type CodeHistoryStack,
+} from "@/lib/codeHistory";
 
 interface FindMatchRange {
   start: number;
@@ -209,6 +216,9 @@ export function CodeBlockComponent({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const findInputRef = useRef<HTMLInputElement>(null);
   const fullscreenScrollRef = useRef<HTMLDivElement>(null);
+  const historyRef = useRef<CodeHistoryStack>(
+    createCodeHistory(node.textContent || ""),
+  );
 
   useEffect(() => {
     if (!editor) return;
@@ -249,12 +259,44 @@ export function CodeBlockComponent({
     }
   }, [isFullscreen]);
 
-  // Handle Ctrl+F / Cmd+F and Escape inside code-block fullscreen
+  const applyCodeUpdate = useCallback(
+    (nextCode: string) => {
+      if (!editor || editor.isDestroyed || !editor.isEditable) return;
+      const pos = typeof getPos === "function" ? getPos() : undefined;
+      if (typeof pos !== "number") return;
+      const currentNode = editor.state.doc.nodeAt(pos);
+      if (!currentNode) return;
+      const from = pos + 1;
+      const to = pos + currentNode.nodeSize - 1;
+      if (currentNode.textContent === nextCode) return;
+      editor.view.dispatch(editor.state.tr.insertText(nextCode, from, to));
+    },
+    [editor, getPos],
+  );
+
+  const recordFullscreenHistory = useCallback(
+    (nextCode: string, selStart: number, selEnd: number, forceNew = false) => {
+      historyRef.current = pushCodeHistory(
+        historyRef.current,
+        nextCode,
+        selStart,
+        selEnd,
+        { forceNew },
+      );
+    },
+    [],
+  );
+
+  // Handle Ctrl+F, Ctrl+Z/Ctrl+Y/Ctrl+Shift+Z, Ctrl+A, and Escape inside code-block fullscreen
   useEffect(() => {
     if (!isFullscreen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      const inFindInput = e.target === findInputRef.current;
+
+      if (mod && key === "f") {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
@@ -264,6 +306,47 @@ export function CodeBlockComponent({
           findInputRef.current?.select();
         });
         return;
+      }
+
+      if (mod && !e.altKey && !inFindInput) {
+        const isUndo = key === "z" && !e.shiftKey;
+        const isRedo = key === "y" || (key === "z" && e.shiftKey);
+        if (isUndo || isRedo) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          if (!isEditable) return;
+          const stepped = isUndo
+            ? undoCodeHistory(historyRef.current)
+            : redoCodeHistory(historyRef.current);
+          if (!stepped.entry) return;
+          historyRef.current = stepped.history;
+          const { text, selStart, selEnd } = stepped.entry;
+          setFullscreenCode(text);
+          setCursorOffset(selStart);
+          applyCodeUpdate(text);
+          requestAnimationFrame(() => {
+            const el = textareaRef.current;
+            if (el) {
+              el.selectionStart = Math.min(selStart, el.value.length);
+              el.selectionEnd = Math.min(selEnd, el.value.length);
+            }
+          });
+          return;
+        }
+
+        if (key === "a" && !e.shiftKey) {
+          const el = textareaRef.current;
+          if (el) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            el.focus();
+            el.selectionStart = 0;
+            el.selectionEnd = el.value.length;
+          }
+          return;
+        }
       }
 
       if (e.key === "Escape") {
@@ -286,7 +369,7 @@ export function CodeBlockComponent({
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [isFullscreen, isFindOpen, isEditable]);
+  }, [isFullscreen, isFindOpen, isEditable, applyCodeUpdate]);
 
   const rawLang = (node.attrs.language || "").trim().toLowerCase();
   const codeText = node.textContent || "";
@@ -308,21 +391,6 @@ export function CodeBlockComponent({
     LANGUAGE_LABELS[activeLang] ||
     (activeLang ? activeLang.toUpperCase() : "CODE");
 
-  const applyCodeUpdate = useCallback(
-    (nextCode: string) => {
-      if (!editor || editor.isDestroyed || !editor.isEditable) return;
-      const pos = typeof getPos === "function" ? getPos() : undefined;
-      if (typeof pos !== "number") return;
-      const currentNode = editor.state.doc.nodeAt(pos);
-      if (!currentNode) return;
-      const from = pos + 1;
-      const to = pos + currentNode.nodeSize - 1;
-      if (currentNode.textContent === nextCode) return;
-      editor.view.dispatch(editor.state.tr.insertText(nextCode, from, to));
-    },
-    [editor, getPos],
-  );
-
   const handleCopy = useCallback(async () => {
     try {
       const textToCopy = isFullscreen ? fullscreenCode : node.textContent || "";
@@ -340,12 +408,23 @@ export function CodeBlockComponent({
     if (!source.trim()) return;
     const next = formatCode(source, activeLang);
     if (isFullscreen) {
+      const sel = textareaRef.current?.selectionStart ?? next.length;
+      const clampedSel = Math.min(sel, next.length);
       setFullscreenCode(next);
+      recordFullscreenHistory(next, clampedSel, clampedSel, true);
     }
     applyCodeUpdate(next);
     setFormatted(true);
     setTimeout(() => setFormatted(false), 1600);
-  }, [isEditable, isFullscreen, fullscreenCode, node.textContent, activeLang, applyCodeUpdate]);
+  }, [
+    isEditable,
+    isFullscreen,
+    fullscreenCode,
+    node.textContent,
+    activeLang,
+    applyCodeUpdate,
+    recordFullscreenHistory,
+  ]);
 
   const highlightedTree = useMemo(() => {
     if (!isFullscreen) return null;
@@ -441,6 +520,7 @@ export function CodeBlockComponent({
       if (!moved) return;
       setFullscreenCode(moved.text);
       setCursorOffset(moved.selStart);
+      recordFullscreenHistory(moved.text, moved.selStart, moved.selEnd, true);
       applyCodeUpdate(moved.text);
       requestAnimationFrame(() => {
         el.selectionStart = moved.selStart;
@@ -457,10 +537,12 @@ export function CodeBlockComponent({
 
       if (!e.shiftKey && start === end) {
         const next = val.slice(0, start) + "  " + val.slice(end);
+        const nextPos = start + 2;
         setFullscreenCode(next);
+        recordFullscreenHistory(next, nextPos, nextPos, true);
         applyCodeUpdate(next);
         requestAnimationFrame(() => {
-          el.selectionStart = el.selectionEnd = start + 2;
+          el.selectionStart = el.selectionEnd = nextPos;
         });
         return;
       }
@@ -493,11 +575,14 @@ export function CodeBlockComponent({
 
       if (totalDelta === 0) return;
       const next = val.slice(0, lineStart) + updated + val.slice(lineEnd);
+      const nextStart = Math.max(lineStart, start + firstDelta);
+      const nextEnd = Math.max(nextStart, end + totalDelta);
       setFullscreenCode(next);
+      recordFullscreenHistory(next, nextStart, nextEnd, true);
       applyCodeUpdate(next);
       requestAnimationFrame(() => {
-        el.selectionStart = Math.max(lineStart, start + firstDelta);
-        el.selectionEnd = Math.max(el.selectionStart, end + totalDelta);
+        el.selectionStart = nextStart;
+        el.selectionEnd = nextEnd;
       });
       return;
     }
@@ -512,6 +597,7 @@ export function CodeBlockComponent({
       const nextPos = start + edit.cursorOffset;
       setFullscreenCode(next);
       setCursorOffset(nextPos);
+      recordFullscreenHistory(next, nextPos, nextPos, true);
       applyCodeUpdate(next);
       requestAnimationFrame(() => {
         el.selectionStart = el.selectionEnd = nextPos;
@@ -609,7 +695,13 @@ export function CodeBlockComponent({
           if (inFullscreen) {
             setIsFullscreen(false);
           } else {
-            setFullscreenCode(node.textContent || "");
+            const currentText = node.textContent || "";
+            historyRef.current = createCodeHistory(
+              currentText,
+              currentText.length,
+              currentText.length,
+            );
+            setFullscreenCode(currentText);
             setIsFullscreen(true);
           }
         }}
@@ -816,8 +908,11 @@ export function CodeBlockComponent({
                     value={fullscreenCode}
                     onChange={(e) => {
                       const next = e.target.value;
+                      const selStart = e.target.selectionStart ?? next.length;
+                      const selEnd = e.target.selectionEnd ?? selStart;
                       setFullscreenCode(next);
-                      setCursorOffset(e.target.selectionStart ?? 0);
+                      setCursorOffset(selStart);
+                      recordFullscreenHistory(next, selStart, selEnd, false);
                       applyCodeUpdate(next);
                     }}
                     onSelect={(e) => {

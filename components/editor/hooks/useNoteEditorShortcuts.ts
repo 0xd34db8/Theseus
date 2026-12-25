@@ -120,6 +120,9 @@ export function useNoteEditorShortcuts({
         e.key === "ArrowUp" &&
         !e.defaultPrevented
       ) {
+        if (document.querySelector('[data-code-fullscreen="true"]')) {
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         setIsFullscreen((prev) => {
@@ -149,6 +152,9 @@ export function useNoteEditorShortcuts({
 
       if (!isUndo && !isRedo) return;
       if (e.defaultPrevented) return;
+      if (document.querySelector('[data-code-fullscreen="true"]')) {
+        return;
+      }
 
       const target = e.target as HTMLElement | null;
       // Ignore native inputs, textareas, other contenteditable editors (e.g. SubsectionsDrawer), or the subsections drawer itself

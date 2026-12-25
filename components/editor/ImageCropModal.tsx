@@ -46,10 +46,10 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
   }>({ width: 0, height: 0 });
 
   const [crop, setCrop] = useState<CropRect>({
-    x: 0.05,
-    y: 0.05,
-    width: 0.9,
-    height: 0.9,
+    x: 0,
+    y: 0,
+    width: 1,
+    height: 1,
   });
 
   const [aspectRatio, setAspectRatio] = useState<number | null>(null);
@@ -68,7 +68,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
   // Initialize crop when opened
   useEffect(() => {
     if (isOpen) {
-      setCrop({ x: 0.05, y: 0.05, width: 0.9, height: 0.9 });
+      setCrop({ x: 0, y: 0, width: 1, height: 1 });
       setAspectRatio(null);
       setErrorMessage(null);
     }
@@ -302,7 +302,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex flex-col items-center justify-center p-3 sm:p-6 select-none animate-in fade-in duration-150 font-manrope"
+      className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-xs flex flex-col items-center justify-center p-3 sm:p-6 select-none animate-in fade-in duration-150 font-manrope"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onCancel();

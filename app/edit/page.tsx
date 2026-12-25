@@ -233,6 +233,10 @@ export default function EditPage() {
 
       if (!isUndo && !isRedo) return;
 
+      if (document.querySelector('[data-code-fullscreen="true"]')) {
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       const isInsideEditor = Boolean(
         target &&
