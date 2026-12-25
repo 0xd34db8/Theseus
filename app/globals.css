@@ -52,6 +52,12 @@
   --color-status-oos-fg: var(--status-oos-fg);
   --color-status-oos-border: var(--status-oos-border);
 
+  --color-code-bg: var(--code-bg);
+  --color-code-header: var(--code-header);
+  --color-code-fg: var(--code-fg);
+  --color-code-border: var(--code-border);
+  --color-code-badge-bg: var(--code-badge-bg);
+
   --color-theseus-bg: var(--background);
   --color-theseus-card: var(--card);
   --color-theseus-border: var(--border);
@@ -125,6 +131,22 @@
   --status-oos-bg: rgba(55, 65, 81, 0.12);
   --status-oos-fg: #374151;
   --status-oos-border: rgba(55, 65, 81, 0.32);
+  --code-bg: #F6F7F9;
+  --code-header: #ECEEF2;
+  --code-fg: #1F2328;
+  --code-border: rgba(0, 0, 0, 0.1);
+  --code-badge-bg: rgba(0, 0, 0, 0.05);
+  --code-bracket-bg: rgba(0, 102, 255, 0.16);
+  --code-bracket-border: rgba(0, 102, 255, 0.55);
+  --hljs-keyword: #CF222E;
+  --hljs-string: #0A3069;
+  --hljs-function: #8250DF;
+  --hljs-type: #953800;
+  --hljs-number: #0550AE;
+  --hljs-comment: #6E7781;
+  --hljs-variable: #1F2328;
+  --hljs-attr: #116329;
+  --hljs-symbol: #953800;
 }
 
 /* 2. Dark Theme (Obsidian Charcoal) */
@@ -161,6 +183,22 @@
   --status-oos-bg: rgba(113, 113, 122, 0.2);
   --status-oos-fg: #71717A;
   --status-oos-border: rgba(113, 113, 122, 0.42);
+  --code-bg: #151517;
+  --code-header: #1F1F22;
+  --code-fg: #E6EDF3;
+  --code-border: rgba(255, 255, 255, 0.1);
+  --code-badge-bg: rgba(255, 255, 255, 0.06);
+  --code-bracket-bg: rgba(88, 166, 255, 0.24);
+  --code-bracket-border: rgba(88, 166, 255, 0.7);
+  --hljs-keyword: #FF7B72;
+  --hljs-string: #A5D6FF;
+  --hljs-function: #D2A8FF;
+  --hljs-type: #FFA657;
+  --hljs-number: #79C0FF;
+  --hljs-comment: #8B949E;
+  --hljs-variable: #E6EDF3;
+  --hljs-attr: #7EE787;
+  --hljs-symbol: #F2CC60;
 }
 
 /* 3. Sepia Theme (Warm Reading Paper) */
@@ -196,6 +234,22 @@
   --status-oos-bg: rgba(87, 83, 78, 0.14);
   --status-oos-fg: #57534E;
   --status-oos-border: rgba(87, 83, 78, 0.35);
+  --code-bg: #F3ECE0;
+  --code-header: #EAE0D0;
+  --code-fg: #382F2D;
+  --code-border: #D8CCA8;
+  --code-badge-bg: rgba(56, 47, 45, 0.06);
+  --code-bracket-bg: rgba(217, 119, 6, 0.2);
+  --code-bracket-border: rgba(180, 83, 9, 0.6);
+  --hljs-keyword: #A63A2B;
+  --hljs-string: #3A6B35;
+  --hljs-function: #7A4B94;
+  --hljs-type: #9A5B13;
+  --hljs-number: #1E5F74;
+  --hljs-comment: #85746B;
+  --hljs-variable: #382F2D;
+  --hljs-attr: #4F6D2A;
+  --hljs-symbol: #B45309;
 }
 
 /* 4. Nord Theme (Polar Slate Blue) */
@@ -231,6 +285,22 @@
   --status-oos-bg: rgba(108, 122, 146, 0.22);
   --status-oos-fg: #7B88A1;
   --status-oos-border: rgba(108, 122, 146, 0.42);
+  --code-bg: #242933;
+  --code-header: #2B313D;
+  --code-fg: #ECEFF4;
+  --code-border: #434C5E;
+  --code-badge-bg: rgba(236, 239, 244, 0.07);
+  --code-bracket-bg: rgba(136, 192, 208, 0.24);
+  --code-bracket-border: rgba(136, 192, 208, 0.7);
+  --hljs-keyword: #81A1C1;
+  --hljs-string: #A3BE8C;
+  --hljs-function: #88C0D0;
+  --hljs-type: #EBCB8B;
+  --hljs-number: #B48EAD;
+  --hljs-comment: #7B88A1;
+  --hljs-variable: #ECEFF4;
+  --hljs-attr: #8FBCBB;
+  --hljs-symbol: #D08770;
 }
 
 /* 5. Midnight AMOLED Theme (Pure Black) */
@@ -266,6 +336,22 @@
   --status-oos-bg: rgba(107, 114, 128, 0.2);
   --status-oos-fg: #6B7280;
   --status-oos-border: rgba(107, 114, 128, 0.42);
+  --code-bg: #070709;
+  --code-header: #101116;
+  --code-fg: #F3F4F6;
+  --code-border: #1F222E;
+  --code-badge-bg: rgba(255, 255, 255, 0.06);
+  --code-bracket-bg: rgba(99, 102, 241, 0.28);
+  --code-bracket-border: rgba(129, 140, 248, 0.75);
+  --hljs-keyword: #F472B6;
+  --hljs-string: #6EE7B7;
+  --hljs-function: #A78BFA;
+  --hljs-type: #FBBF24;
+  --hljs-number: #60A5FA;
+  --hljs-comment: #6B7280;
+  --hljs-variable: #F3F4F6;
+  --hljs-attr: #34D399;
+  --hljs-symbol: #FCD34D;
 }
 
 /* 6. Forest Theme (Calm Evergreen) */
@@ -301,6 +387,22 @@
   --status-oos-bg: rgba(109, 133, 122, 0.2);
   --status-oos-fg: #6D857A;
   --status-oos-border: rgba(109, 133, 122, 0.42);
+  --code-bg: #111B16;
+  --code-header: #182720;
+  --code-fg: #E3EDE7;
+  --code-border: #253B30;
+  --code-badge-bg: rgba(227, 237, 231, 0.06);
+  --code-bracket-bg: rgba(16, 185, 129, 0.24);
+  --code-bracket-border: rgba(52, 211, 153, 0.7);
+  --hljs-keyword: #FB7185;
+  --hljs-string: #6EE7B7;
+  --hljs-function: #7DD3FC;
+  --hljs-type: #FCD34D;
+  --hljs-number: #93C5FD;
+  --hljs-comment: #6D857A;
+  --hljs-variable: #E3EDE7;
+  --hljs-attr: #34D399;
+  --hljs-symbol: #FBBF24;
 }
 
 /* ==========================================================================
@@ -1140,8 +1242,8 @@ ul.contains-task-list li[data-checked="true"] > div {
 }
 
 .theseus-bracket-match {
-  background-color: rgba(88, 166, 255, 0.24);
-  outline: 1px solid rgba(88, 166, 255, 0.7);
+  background-color: var(--code-bracket-bg);
+  outline: 1px solid var(--code-bracket-border);
   border-radius: 2px;
 }
 
@@ -1173,74 +1275,70 @@ ul.contains-task-list li[data-checked="true"] > div {
 .hljs-keyword,
 .hljs-selector-tag,
 .hljs-subst {
-  color: #ff7b72;
+  color: var(--hljs-keyword);
   font-weight: 500;
 }
 
 .hljs-string,
 .hljs-meta .hljs-string,
 .hljs-regexp {
-  color: #a5d6ff;
+  color: var(--hljs-string);
 }
 
 .hljs-title,
 .hljs-title.function_,
 .hljs-section {
-  color: #d2a8ff;
+  color: var(--hljs-function);
   font-weight: 600;
 }
 
 .hljs-title.class_,
 .hljs-type,
 .hljs-built_in {
-  color: #ffa657;
+  color: var(--hljs-type);
 }
 
 .hljs-number,
 .hljs-literal {
-  color: #79c0ff;
+  color: var(--hljs-number);
 }
 
 .hljs-comment,
 .hljs-quote {
-  color: #8b949e;
+  color: var(--hljs-comment);
   font-style: italic;
 }
 
 .hljs-variable,
 .hljs-params,
 .hljs-template-variable {
-  color: #e6edf3;
+  color: var(--hljs-variable);
 }
 
 .hljs-attr,
 .hljs-attribute {
-  color: #7ee787;
+  color: var(--hljs-attr);
 }
 
 .hljs-symbol,
 .hljs-bullet {
-  color: #f2cc60;
+  color: var(--hljs-symbol);
 }
 
 .hljs-meta {
-  color: #79c0ff;
+  color: var(--hljs-number);
   font-weight: 600;
 }
 
 .ProseMirror pre {
-  background: #18181b;
-  color: #f4f4f5;
+  background: var(--code-bg);
+  color: var(--code-fg);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   padding: 0.75rem 1rem;
   border-radius: 0.75rem;
   font-size: 0.75rem;
   margin: 0.75rem 0;
-  border: 1px solid var(--border);
-}
-
-.dark .ProseMirror pre {
-  background: #09090b;
+  border: 1px solid var(--code-border);
 }
 
 /* Highlight mark */

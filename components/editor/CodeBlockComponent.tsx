@@ -116,7 +116,7 @@ function renderTextWithDecorations(
           data-code-find-active={isActive ? "true" : undefined}
           className={
             isActive
-              ? "bg-amber-400/75 text-[#0d1117] rounded-[2px]"
+              ? "bg-amber-500/80 text-white rounded-[2px]"
               : "bg-amber-400/35 text-inherit rounded-[2px]"
           }
         >
@@ -548,8 +548,8 @@ export function CodeBlockComponent({
           }}
           className={`inline-flex items-center justify-center p-1.5 rounded-md transition-colors cursor-pointer ${
             isFindOpen
-              ? "bg-white/15 text-[#e6edf3]"
-              : "text-muted-foreground hover:text-foreground hover:bg-white/10 active:bg-white/15"
+              ? "bg-subtle-active text-code-fg"
+              : "text-muted-foreground hover:text-foreground hover:bg-subtle-hover active:bg-subtle-active"
           }`}
           title="Find in code (Ctrl+F)"
           aria-label="Find in code"
@@ -563,7 +563,7 @@ export function CodeBlockComponent({
           type="button"
           onClick={handleFormat}
           disabled={!codeText.trim() && !(inFullscreen && fullscreenCode.trim())}
-          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium text-foreground-subtle hover:text-foreground hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium text-foreground-subtle hover:text-foreground hover:bg-subtle-hover active:bg-subtle-active transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           title="Format code"
         >
           {formatted ? (
@@ -585,7 +585,7 @@ export function CodeBlockComponent({
       <button
         type="button"
         onClick={handleCopy}
-        className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium text-foreground-subtle hover:text-foreground hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer"
+        className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium text-foreground-subtle hover:text-foreground hover:bg-subtle-hover active:bg-subtle-active transition-colors cursor-pointer"
         title="Copy code to clipboard"
       >
         {copied ? (
@@ -613,7 +613,7 @@ export function CodeBlockComponent({
             setIsFullscreen(true);
           }
         }}
-        className="inline-flex items-center justify-center p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer"
+        className="inline-flex items-center justify-center p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-subtle-hover active:bg-subtle-active transition-colors cursor-pointer"
         title={inFullscreen ? "Exit Fullscreen (Esc)" : "Fullscreen"}
         aria-label={inFullscreen ? "Exit Fullscreen" : "Fullscreen"}
       >
@@ -629,12 +629,12 @@ export function CodeBlockComponent({
   return (
     <NodeViewWrapper
       spellCheck={false}
-      className="theseus-code-block-wrapper relative my-5 rounded-xl border border-border bg-[#0d1117] dark:bg-[#090d16] text-[#e6edf3] overflow-hidden group font-sans"
+      className="theseus-code-block-wrapper relative my-5 rounded-xl border border-code-border bg-code-bg text-code-fg overflow-hidden group font-sans"
     >
       {/* Code Block Header Toolbar */}
-      <div className="flex items-center justify-between px-3.5 py-1.5 bg-[#161b22] dark:bg-[#0d131f] border-b border-border-subtle text-xs select-none">
+      <div className="flex items-center justify-between px-3.5 py-1.5 bg-code-header border-b border-code-border text-xs select-none">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase px-2 py-0.5 rounded bg-black/30 border border-white/5">
+          <span className="font-mono text-[11px] font-semibold tracking-wider text-foreground-subtle uppercase px-2 py-0.5 rounded bg-code-badge-bg border border-code-border">
             {badgeLabel}
           </span>
           {!rawLang && detectedLang && detectedLang !== "plaintext" && (
@@ -650,7 +650,7 @@ export function CodeBlockComponent({
       {/* Code Editor Surface */}
       <pre
         spellCheck={false}
-        className="p-4 overflow-x-auto text-xs sm:text-sm font-mono leading-relaxed selection:bg-accent/30 selection:text-white"
+        className="p-4 overflow-x-auto text-xs sm:text-sm font-mono leading-relaxed selection:bg-accent/25"
       >
         <NodeViewContent
           as={"code" as any}
@@ -666,11 +666,11 @@ export function CodeBlockComponent({
           <div
             data-floating-editor-ui="true"
             data-code-fullscreen="true"
-            className="fixed inset-0 z-[80] flex flex-col bg-[#0d1117] dark:bg-[#090d16] text-[#e6edf3] font-sans"
+            className="fixed inset-0 z-[80] flex flex-col bg-code-bg text-code-fg font-sans"
           >
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 bg-[#161b22] dark:bg-[#0d131f] border-b border-white/10 text-xs select-none shrink-0">
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 bg-code-header border-b border-code-border text-xs select-none shrink-0">
               <div className="flex items-center gap-2 shrink-0">
-                <span className="font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase px-2 py-0.5 rounded bg-black/30 border border-white/5">
+                <span className="font-mono text-[11px] font-semibold tracking-wider text-foreground-subtle uppercase px-2 py-0.5 rounded bg-code-badge-bg border border-code-border">
                   {badgeLabel}
                 </span>
                 {!rawLang && detectedLang && detectedLang !== "plaintext" && (
@@ -682,7 +682,7 @@ export function CodeBlockComponent({
 
               <div className="flex items-center gap-2 min-w-0">
                 {isFindOpen && (
-                  <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0d1117] border border-white/20 text-xs">
+                  <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-code-bg border border-code-border text-xs">
                     <Search className="w-3 h-3 text-muted-foreground shrink-0" />
                     <input
                       ref={findInputRef}
@@ -711,7 +711,7 @@ export function CodeBlockComponent({
                       }}
                       placeholder="Find in code..."
                       aria-label="Find in code"
-                      className="w-32 sm:w-44 bg-transparent text-xs text-[#e6edf3] placeholder-muted-foreground outline-hidden font-sans"
+                      className="w-32 sm:w-44 bg-transparent text-xs text-code-fg placeholder-muted-foreground outline-hidden font-sans"
                     />
                     {findQuery && (
                       <>
@@ -725,7 +725,7 @@ export function CodeBlockComponent({
                             <button
                               type="button"
                               onClick={goToPrevMatch}
-                              className="p-0.5 text-muted-foreground hover:text-[#e6edf3] rounded-xs hover:bg-white/10 cursor-pointer"
+                              className="p-0.5 text-muted-foreground hover:text-code-fg rounded-xs hover:bg-subtle-hover cursor-pointer"
                               title="Previous match (Shift+Enter)"
                               aria-label="Previous match"
                             >
@@ -734,7 +734,7 @@ export function CodeBlockComponent({
                             <button
                               type="button"
                               onClick={goToNextMatch}
-                              className="p-0.5 text-muted-foreground hover:text-[#e6edf3] rounded-xs hover:bg-white/10 cursor-pointer"
+                              className="p-0.5 text-muted-foreground hover:text-code-fg rounded-xs hover:bg-subtle-hover cursor-pointer"
                               title="Next match (Enter)"
                               aria-label="Next match"
                             >
@@ -756,7 +756,7 @@ export function CodeBlockComponent({
                           );
                         }
                       }}
-                      className="p-0.5 text-muted-foreground hover:text-[#e6edf3] rounded-full hover:bg-white/10 cursor-pointer"
+                      className="p-0.5 text-muted-foreground hover:text-code-fg rounded-full hover:bg-subtle-hover cursor-pointer"
                       title="Close find (Esc)"
                       aria-label="Close find"
                     >
@@ -775,7 +775,7 @@ export function CodeBlockComponent({
             >
               <div
                 aria-hidden="true"
-                className="select-none text-right pr-3 pl-4 py-5 font-mono text-xs sm:text-sm leading-relaxed text-muted-foreground/50 border-r border-white/10 shrink-0"
+                className="select-none text-right pr-3 pl-4 py-5 font-mono text-xs sm:text-sm leading-relaxed text-muted-foreground/50 border-r border-code-border shrink-0"
               >
                 {Array.from({ length: lineCount }, (_, idx) => (
                   <div key={idx}>{idx + 1}</div>
@@ -836,7 +836,7 @@ export function CodeBlockComponent({
                     autoComplete="off"
                     autoCorrect="off"
                     aria-label="Fullscreen code editor"
-                    className="col-start-1 row-start-1 w-full h-full m-0 px-5 py-5 font-mono text-xs sm:text-sm leading-relaxed whitespace-pre bg-transparent text-transparent caret-[#e6edf3] selection:bg-accent/35 outline-hidden resize-none overflow-hidden"
+                    className="col-start-1 row-start-1 w-full h-full m-0 px-5 py-5 font-mono text-xs sm:text-sm leading-relaxed whitespace-pre bg-transparent text-transparent caret-code-fg selection:bg-accent/25 outline-hidden resize-none overflow-hidden"
                     style={{ tabSize: 2 }}
                   />
                 )}

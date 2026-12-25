@@ -631,7 +631,7 @@ const customComponents: Components = {
     </blockquote>
   ),
   pre: ({ children }) => (
-    <pre className="p-3.5 my-3 first:mt-0 last:mb-0 max-w-full rounded-xl bg-neutral-900 text-neutral-100 font-mono text-xs overflow-x-auto leading-relaxed border border-border shadow-2xs">
+    <pre className="p-3.5 my-3 first:mt-0 last:mb-0 max-w-full rounded-xl bg-code-bg text-code-fg font-mono text-xs overflow-x-auto leading-relaxed border border-code-border">
       {children}
     </pre>
   ),
