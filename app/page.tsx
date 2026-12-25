@@ -546,7 +546,7 @@ export default function HomePage() {
         className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-normal transition-all cursor-pointer font-manrope ${
           apiKey
             ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/20"
-            : "bg-card border-foreground/30 text-foreground-subtle hover:text-foreground hover:bg-subtle"
+            : "bg-card border-border text-foreground-subtle hover:border-border shadow-2xs hover:bg-subtle"
         }`}
         title="Configure API Key"
       >

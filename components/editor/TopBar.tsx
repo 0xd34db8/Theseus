@@ -81,7 +81,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             }}
             placeholder={searchPlaceholder}
             autoFocus
-            className="w-full pl-8 pr-16 py-1.5 text-xs bg-card border border-foreground/30 rounded-full outline-hidden focus:border-accent font-manrope text-foreground placeholder-muted-foreground"
+            className="w-full pl-8 pr-16 py-1.5 text-xs bg-card border border-border rounded-full outline-hidden focus:border-accent font-manrope text-foreground placeholder-muted-foreground"
           />
           {searchQuery && (
             <div className="absolute right-2 flex items-center gap-1">
@@ -151,7 +151,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       <button
         type="button"
         onClick={() => setIsMobileSearchOpen(true)}
-        className="flex md:hidden p-2 rounded-full border border-foreground/30 bg-card text-foreground-subtle hover:text-foreground transition-all cursor-pointer items-center justify-center"
+        className="flex md:hidden p-2 rounded-full border border-border bg-card text-foreground-subtle hover:text-foreground shadow-2xs hover:border-border transition-all cursor-pointer items-center justify-center"
         title="Search in note"
         aria-label="Search in note"
       >
@@ -184,7 +184,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           aria-label="Search in note"
           className={`${
             searchQuery ? "w-44 lg:w-48 pr-20" : "w-36 pr-7.5"
-          } pl-3.5 py-1.5 text-xs font-normal bg-card text-foreground placeholder-muted-foreground rounded-full border border-foreground/30 focus:outline-hidden focus:border-accent transition-all font-manrope`}
+          } pl-3.5 py-1.5 text-xs font-normal bg-card text-foreground placeholder-muted-foreground rounded-full border border-border shadow-2xs focus:outline-hidden focus:border-accent transition-all font-manrope`}
         />
 
         {searchQuery ? (
@@ -242,7 +242,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           className={`flex items-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-full border text-xs font-normal transition-all cursor-pointer font-manrope ${
             apiKeyConfigured
               ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/20"
-              : "bg-card border-foreground/30 text-foreground-subtle hover:text-foreground hover:bg-subtle"
+              : "bg-card border-border text-foreground-subtle hover:border-border shadow-2xs hover:bg-subtle"
           }`}
         >
           <Key className="w-3.5 h-3.5 text-foreground-subtle" />
@@ -258,7 +258,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={onExport}
           title="Export as .theseus (Ctrl+Shift+S)"
-          className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-full border border-foreground/30 bg-card hover:bg-subtle text-foreground-subtle text-xs font-normal transition-all font-manrope cursor-pointer"
+          className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-full border border-border bg-card hover:bg-subtle text-foreground-subtle text-xs font-normal shadow-2xs hover:border-border transition-all font-manrope cursor-pointer"
         >
           <Download className="w-3.5 h-3.5 text-foreground-subtle" />
           <span className="hidden sm:inline">Export .theseus</span>

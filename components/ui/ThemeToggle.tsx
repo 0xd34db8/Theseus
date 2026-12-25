@@ -152,7 +152,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
         title={`Current theme: ${activeOption.name}`}
         aria-haspopup="true"
         aria-expanded={isOpen}
-        className={`p-2 rounded-full border border-foreground/30 bg-card text-foreground-subtle hover:text-foreground transition-all cursor-pointer flex items-center justify-center ${className}`}
+        className={`p-2 rounded-full border border-border bg-card text-foreground-subtle hover:text-foreground shadow-2xs hover:border-border transition-all cursor-pointer flex items-center justify-center ${className}`}
       >
         <ActiveIcon className="w-3.5 h-3.5" />
       </button>
