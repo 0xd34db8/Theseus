@@ -6,6 +6,7 @@ import { ApiKeyModal } from "@/components/modals/ApiKeyModal";
 import { buildTopicNote } from "@/lib/syllabusUtils";
 import { copyImageToClipboard, matchCopiedImageMeta } from "@/lib/assets";
 import { useEditor, EditorContent } from "@tiptap/react";
+import { TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import {
   X,
@@ -15,6 +16,11 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { createTipTapExtensions, getEditorMarkdown } from "./extensions";
+import {
+  SectionCollapsePluginKey,
+  computeTopLevelBlocks,
+  getSectionRange,
+} from "./extensions/sectionCollapse";
 import { EditorToolbar } from "./EditorToolbar";
 import { FloatingTextMenu } from "./FloatingTextMenu";
 import { TableMenu } from "./TableMenu";
@@ -291,6 +297,237 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             return true;
           }
         }
+
+        if (moved && !view.state.selection.empty) {
+          const { state } = view;
+          const { selection, doc } = state;
+          const { $from, $to } = selection;
+
+          const selectMoved = (
+            tr: typeof state.tr,
+            newStart: number,
+            newEnd: number,
+          ) => {
+            const max = tr.doc.content.size;
+            const clampedStart = Math.max(0, Math.min(max, newStart));
+            const clampedEnd = Math.max(clampedStart, Math.min(max, newEnd));
+            const anchor = TextSelection.near(tr.doc.resolve(clampedStart), 1);
+            const head = TextSelection.near(tr.doc.resolve(clampedEnd), -1);
+            tr.setSelection(TextSelection.create(tr.doc, anchor.from, head.to));
+          };
+
+          const collectVisibleTopUnits = () => {
+            const topBlocks = computeTopLevelBlocks(doc);
+            const collapseState = SectionCollapsePluginKey.getState(state);
+            const collapsed = collapseState?.collapsed;
+            const units: Array<{ pos: number; end: number; rect: DOMRect }> = [];
+            for (let i = 0; i < topBlocks.length; i++) {
+              const top = topBlocks[i];
+              const dom = view.nodeDOM(top.pos);
+              if (!(dom instanceof HTMLElement)) continue;
+              if (dom.classList.contains("theseus-section-hidden")) continue;
+              const rect = dom.getBoundingClientRect();
+              if (rect.width === 0 && rect.height === 0) continue;
+              let sectionEnd = top.end;
+              if (top.node.type.name === "heading" && collapsed?.has(top.pos)) {
+                sectionEnd = getSectionRange(topBlocks, i).endPos;
+              }
+              units.push({ pos: top.pos, end: sectionEnd, rect });
+            }
+            return units;
+          };
+
+          const pickNearestBoundary = (
+            units: Array<{ pos: number; end: number; rect: DOMRect }>,
+            clientY: number,
+          ): number | null => {
+            if (units.length === 0) return null;
+            const candidates: Array<{ insertPos: number; y: number }> = [
+              { insertPos: units[0].pos, y: units[0].rect.top - 2 },
+            ];
+            for (let i = 0; i < units.length; i++) {
+              const curr = units[i];
+              const next = units[i + 1];
+              candidates.push({
+                insertPos: curr.end,
+                y: next
+                  ? (curr.rect.bottom + next.rect.top) / 2
+                  : curr.rect.bottom + 2,
+              });
+            }
+            let best = candidates[0];
+            let bestDist = Math.abs(clientY - best.y);
+            for (let i = 1; i < candidates.length; i++) {
+              const d = Math.abs(clientY - candidates[i].y);
+              if (d < bestDist) {
+                bestDist = d;
+                best = candidates[i];
+              }
+            }
+            return best.insertPos;
+          };
+
+          // Case 1: Multiple sibling listItem/taskItem nodes within the same list
+          let fromListDepth = -1;
+          for (let d = $from.depth; d >= 1; d--) {
+            const name = $from.node(d).type.name;
+            if (name === "listItem" || name === "taskItem") {
+              fromListDepth = d;
+              break;
+            }
+          }
+          let toListDepth = -1;
+          for (let d = $to.depth; d >= 1; d--) {
+            const name = $to.node(d).type.name;
+            if (name === "listItem" || name === "taskItem") {
+              toListDepth = d;
+              break;
+            }
+          }
+
+          if (
+            fromListDepth > 1 &&
+            fromListDepth === toListDepth &&
+            $from.before(fromListDepth - 1) === $to.before(toListDepth - 1)
+          ) {
+            const parentListPos = $from.before(fromListDepth - 1);
+            const parentList = $from.node(fromListDepth - 1);
+            const parentListEnd = parentListPos + parentList.nodeSize;
+            const startIdx = $from.index(fromListDepth - 1);
+            const endIdx = $to.index(toListDepth - 1);
+
+            if (startIdx < endIdx) {
+              const children: Array<{ pos: number; end: number; rect: DOMRect }> =
+                [];
+              let offset = parentListPos + 1;
+              for (let i = 0; i < parentList.childCount; i++) {
+                const child = parentList.child(i);
+                const childDom = view.nodeDOM(offset);
+                const rect =
+                  childDom instanceof HTMLElement
+                    ? childDom.getBoundingClientRect()
+                    : new DOMRect();
+                children.push({ pos: offset, end: offset + child.nodeSize, rect });
+                offset += child.nodeSize;
+              }
+
+              const moveFrom = children[startIdx].pos;
+              const moveTo = children[endIdx].end;
+              const movingSize = moveTo - moveFrom;
+              const allSiblingsSelected =
+                startIdx === 0 && endIdx === parentList.childCount - 1;
+
+              const coords = view.posAtCoords({
+                left: event.clientX,
+                top: event.clientY,
+              });
+              const dropInSameList =
+                coords !== null &&
+                coords.pos >= parentListPos &&
+                coords.pos <= parentListEnd;
+
+              if (dropInSameList) {
+                const insertPos = pickNearestBoundary(children, event.clientY);
+                if (
+                  insertPos === null ||
+                  (insertPos >= moveFrom && insertPos <= moveTo)
+                ) {
+                  event.preventDefault();
+                  return true;
+                }
+                const movingSlice = doc.slice(moveFrom, moveTo).content;
+                const tr = state.tr;
+                let newStart: number;
+                if (insertPos < moveFrom) {
+                  tr.delete(moveFrom, moveTo);
+                  tr.insert(insertPos, movingSlice);
+                  newStart = insertPos;
+                } else {
+                  tr.insert(insertPos, movingSlice);
+                  tr.delete(moveFrom, moveTo);
+                  newStart = insertPos - movingSize;
+                }
+                selectMoved(tr, newStart, newStart + movingSize);
+                event.preventDefault();
+                view.dispatch(tr.scrollIntoView());
+                view.focus();
+                return true;
+              }
+
+              // Dropped outside the list: lift selected list items to top-level boundary
+              const visibleTop = collectVisibleTopUnits();
+              const insertPos = pickNearestBoundary(visibleTop, event.clientY);
+              if (
+                insertPos === null ||
+                (allSiblingsSelected &&
+                  (insertPos === parentListPos || insertPos === parentListEnd))
+              ) {
+                event.preventDefault();
+                return true;
+              }
+              const movingContent = doc.slice(moveFrom, moveTo).content;
+              const wrappedList = parentList.type.createChecked(
+                null,
+                movingContent,
+              );
+              const removeStart = allSiblingsSelected ? parentListPos : moveFrom;
+              const removeEnd = allSiblingsSelected ? parentListEnd : moveTo;
+              const tr = state.tr;
+              let newStart: number;
+              if (insertPos <= removeStart) {
+                tr.delete(removeStart, removeEnd);
+                tr.insert(insertPos, wrappedList);
+                newStart = insertPos;
+              } else {
+                tr.insert(insertPos, wrappedList);
+                tr.delete(removeStart, removeEnd);
+                newStart = insertPos - (removeEnd - removeStart);
+              }
+              selectMoved(tr, newStart, newStart + wrappedList.nodeSize);
+              event.preventDefault();
+              view.dispatch(tr.scrollIntoView());
+              view.focus();
+              return true;
+            }
+          }
+
+          // Case 2: Selection spans 2+ visible top-level blocks
+          const visibleTop = collectVisibleTopUnits();
+          const selectedTop = visibleTop.filter(
+            (u) => u.end > selection.from && u.pos < selection.to,
+          );
+          if (selectedTop.length >= 2) {
+            const moveFrom = selectedTop[0].pos;
+            const moveTo = selectedTop[selectedTop.length - 1].end;
+            const movingSize = moveTo - moveFrom;
+            const insertPos = pickNearestBoundary(visibleTop, event.clientY);
+            if (
+              insertPos === null ||
+              (insertPos >= moveFrom && insertPos <= moveTo)
+            ) {
+              event.preventDefault();
+              return true;
+            }
+            const movingSlice = doc.slice(moveFrom, moveTo).content;
+            const tr = state.tr;
+            let newStart: number;
+            if (insertPos < moveFrom) {
+              tr.delete(moveFrom, moveTo);
+              tr.insert(insertPos, movingSlice);
+              newStart = insertPos;
+            } else {
+              tr.insert(insertPos, movingSlice);
+              tr.delete(moveFrom, moveTo);
+              newStart = insertPos - movingSize;
+            }
+            selectMoved(tr, newStart, newStart + movingSize);
+            event.preventDefault();
+            view.dispatch(tr.scrollIntoView());
+            view.focus();
+            return true;
+          }
+        }
+
         return false;
       },
     },

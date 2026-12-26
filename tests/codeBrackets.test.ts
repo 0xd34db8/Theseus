@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   computeCodeEnterEdit,
+  computeCodeIndentGuides,
   findMatchingBracket,
   moveLinesInText,
 } from "@/lib/codeBrackets";
@@ -140,5 +141,53 @@ test("computeCodeEnterEdit preserves current line indentation and handles openin
   assert.deepEqual(computeCodeEnterEdit("  fn() {}", 8, 8), {
     insert: "\n    \n  ",
     cursorOffset: 5,
+  });
+});
+
+test("computeCodeIndentGuides detects 2-space and 4-space steps and bridges blank lines", () => {
+  // Empty and unindented code
+  assert.deepEqual(computeCodeIndentGuides(""), { step: 2, levels: [0] });
+  assert.deepEqual(computeCodeIndentGuides("a\nb\nc"), {
+    step: 2,
+    levels: [0, 0, 0],
+  });
+
+  // 2-space nested blocks with blank line between indented lines
+  const twoSpace = [
+    "function f() {",
+    "  if (ok) {",
+    "    x();",
+    "",
+    "    y();",
+    "  }",
+    "",
+    "  return;",
+    "}",
+  ].join("\n");
+  assert.deepEqual(computeCodeIndentGuides(twoSpace), {
+    step: 2,
+    levels: [0, 1, 2, 2, 2, 1, 1, 1, 0],
+  });
+
+  // 4-space indent detection
+  const fourSpace = [
+    "class Main {",
+    "    void run() {",
+    "        step();",
+    "",
+    "        done();",
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(computeCodeIndentGuides(fourSpace), {
+    step: 4,
+    levels: [0, 1, 2, 2, 2, 1, 0],
+  });
+
+  // Blank line at outer boundary does not get bridged
+  const outerBlank = ["", "  indented", ""].join("\n");
+  assert.deepEqual(computeCodeIndentGuides(outerBlank), {
+    step: 2,
+    levels: [0, 1, 0],
   });
 });

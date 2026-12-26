@@ -1225,11 +1225,47 @@ ul.contains-task-list li[data-checked="true"] > div {
 
 /* TipTap code block & CodeBlockComponent */
 .theseus-code-block-wrapper pre {
+  position: relative;
   margin: 0;
   border: none;
   background: transparent !important;
   font-size: 0.8125rem;
   border-radius: 0;
+  tab-size: 2;
+  white-space: pre !important;
+}
+
+.theseus-code-indent-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-color: color-mix(in srgb, var(--code-fg) 14%, transparent);
+}
+
+.theseus-code-indent-guide[data-depth="0"] {
+  width: 2.5px;
+  background-color: color-mix(in srgb, var(--code-fg) 26%, transparent);
+}
+
+.theseus-code-indent-guide[data-depth="1"] {
+  width: 2px;
+  background-color: color-mix(in srgb, var(--code-fg) 20%, transparent);
+}
+
+.theseus-code-indent-guide[data-depth="2"] {
+  width: 1.5px;
+  background-color: color-mix(in srgb, var(--code-fg) 15%, transparent);
+}
+
+.theseus-code-indent-guide[data-depth="3"] {
+  width: 1px;
+  background-color: color-mix(in srgb, var(--code-fg) 11%, transparent);
+}
+
+.theseus-code-indent-guide[data-depth="4"] {
+  width: 1px;
+  background-color: color-mix(in srgb, var(--code-fg) 8%, transparent);
 }
 
 .theseus-code-block-wrapper pre code {
@@ -1238,6 +1274,7 @@ ul.contains-task-list li[data-checked="true"] > div {
   padding: 0 !important;
   font-size: inherit;
   line-height: 1.7;
+  white-space: pre !important;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 

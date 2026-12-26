@@ -318,15 +318,18 @@ export const SectionTracker: React.FC<SectionTrackerProps> = ({
       >
         {sections.map((sec) => {
           const isActive = sec.id === activeId;
-          const depth = Math.min(2, Math.max(0, sec.level - minLevel));
-          const widthClass =
-            depth === 0 ? "w-4" : depth === 1 ? "w-3" : "w-2.5";
+          const RAIL_WIDTH_PX = [20, 15, 11, 8, 6, 4];
+          const depth = Math.min(
+            RAIL_WIDTH_PX.length - 1,
+            Math.max(0, sec.level - minLevel),
+          );
 
           return (
             <span
               key={sec.id}
               title={sec.text}
-              className={`block rounded-full transition-all duration-150 ${widthClass} ${
+              style={{ width: `${RAIL_WIDTH_PX[depth]}px` }}
+              className={`block rounded-full transition-all duration-150 ${
                 isActive
                   ? "h-[3px] bg-foreground"
                   : "h-[2px] bg-muted-foreground/45 hover:bg-muted-foreground/80"
@@ -361,7 +364,7 @@ export const SectionTracker: React.FC<SectionTrackerProps> = ({
             <div className="flex flex-col gap-0.5">
               {sections.map((sec) => {
                 const isActive = sec.id === activeId;
-                const indentPx = Math.min(3, Math.max(0, sec.level - minLevel)) * 10;
+                const indentPx = Math.min(5, Math.max(0, sec.level - minLevel)) * 10;
                 return (
                   <button
                     key={sec.id}

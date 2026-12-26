@@ -57,12 +57,142 @@ interface DropBoundary {
   parentListType: "bulletList" | "orderedList" | "taskList" | null;
 }
 
-interface DragState {
-  block: AddressableBlock;
+interface DragSelectionGroup {
+  blocks: AddressableBlock[];
+  kind: "topLevel" | "listItem";
+  moveFrom: number;
+  moveTo: number;
+  parentPos: number | null;
+  parentEnd: number | null;
+  parentListType: "bulletList" | "orderedList" | "taskList" | null;
+  allSiblingsSelected: boolean;
+}
+
+interface DragState extends DragSelectionGroup {
   startX: number;
   startY: number;
   active: boolean;
   targetBoundary: DropBoundary | null;
+}
+
+function resolveDragBlocks(
+  editor: Editor,
+  startBlock: AddressableBlock,
+): DragSelectionGroup {
+  const { selection, doc } = editor.state;
+  const fallback: DragSelectionGroup = {
+    blocks: [startBlock],
+    kind: startBlock.kind === "topLevel" ? "topLevel" : "listItem",
+    moveFrom: startBlock.pos,
+    moveTo: startBlock.kind === "topLevel" ? startBlock.sectionEnd : startBlock.end,
+    parentPos: startBlock.parentPos,
+    parentEnd: startBlock.parentEnd,
+    parentListType: startBlock.parentListType,
+    allSiblingsSelected:
+      startBlock.kind !== "topLevel" && startBlock.siblingCount === 1,
+  };
+
+  if (selection.empty) return fallback;
+
+  const { from, to } = selection;
+
+  // Case 1: List item selection contained within the same parent list
+  if (
+    (startBlock.kind === "listItem" || startBlock.kind === "taskItem") &&
+    startBlock.parentPos !== null &&
+    startBlock.parentEnd !== null &&
+    from >= startBlock.parentPos &&
+    to <= startBlock.parentEnd
+  ) {
+    const siblings = collectAddressableBlocks(editor).filter(
+      (b) => b.parentPos === startBlock.parentPos,
+    );
+    const selected = siblings.filter((b) => b.end > from && b.pos < to);
+    if (
+      selected.length >= 2 &&
+      selected.some((b) => b.pos === startBlock.pos)
+    ) {
+      return {
+        blocks: selected,
+        kind: "listItem",
+        moveFrom: selected[0].pos,
+        moveTo: selected[selected.length - 1].end,
+        parentPos: startBlock.parentPos,
+        parentEnd: startBlock.parentEnd,
+        parentListType: startBlock.parentListType,
+        allSiblingsSelected: selected.length === startBlock.siblingCount,
+      };
+    }
+    return fallback;
+  }
+
+  // Case 2: Selection spans multiple visible top-level blocks
+  const topBlocks = computeTopLevelBlocks(doc);
+  const collapseState = SectionCollapsePluginKey.getState(editor.state);
+  const collapsed = collapseState?.collapsed;
+  const visibleTop: AddressableBlock[] = [];
+  for (let i = 0; i < topBlocks.length; i++) {
+    const top = topBlocks[i];
+    const dom = resolveBlockDom(editor, top.pos);
+    if (!dom || dom.classList.contains("theseus-section-hidden")) continue;
+    const rect = dom.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+    let sectionEnd = top.end;
+    if (top.node.type.name === "heading" && collapsed?.has(top.pos)) {
+      sectionEnd = getSectionRange(topBlocks, i).endPos;
+    }
+    visibleTop.push({
+      pos: top.pos,
+      end: top.end,
+      sectionEnd,
+      node: top.node,
+      kind: "topLevel",
+      parentPos: null,
+      parentEnd: null,
+      parentListType: null,
+      itemIndex: i,
+      siblingCount: topBlocks.length,
+      dom,
+      rect,
+    });
+  }
+
+  const startTopPos =
+    startBlock.kind === "topLevel" ? startBlock.pos : startBlock.parentPos;
+  const selectedTop = visibleTop.filter(
+    (b) => b.sectionEnd > from && b.pos < to,
+  );
+  if (
+    selectedTop.length >= 2 &&
+    startTopPos !== null &&
+    selectedTop.some((b) => b.pos === startTopPos)
+  ) {
+    return {
+      blocks: selectedTop,
+      kind: "topLevel",
+      moveFrom: selectedTop[0].pos,
+      moveTo: selectedTop[selectedTop.length - 1].sectionEnd,
+      parentPos: null,
+      parentEnd: null,
+      parentListType: null,
+      allSiblingsSelected: false,
+    };
+  }
+
+  return fallback;
+}
+
+function selectMovedRange(
+  tr: Editor["state"]["tr"],
+  newStart: number,
+  newEnd: number,
+) {
+  const max = tr.doc.content.size;
+  const clampedStart = Math.max(0, Math.min(max, newStart));
+  const clampedEnd = Math.max(clampedStart, Math.min(max, newEnd));
+  const anchor = TextSelection.near(tr.doc.resolve(clampedStart), 1);
+  const head = TextSelection.near(tr.doc.resolve(clampedEnd), -1);
+  tr.setSelection(TextSelection.create(tr.doc, anchor.from, head.to));
 }
 
 type TurnIntoBlockKey =
@@ -882,11 +1012,12 @@ export const BlockHandle: React.FC<BlockHandleProps> = ({
     e.stopPropagation();
 
     const startBlock = hoveredBlock;
+    const dragGroup = resolveDragBlocks(editor, startBlock);
     const startX = e.clientX;
     const startY = e.clientY;
 
     dragStateRef.current = {
-      block: startBlock,
+      ...dragGroup,
       startX,
       startY,
       active: false,
@@ -898,21 +1029,27 @@ export const BlockHandle: React.FC<BlockHandleProps> = ({
 
       const topBounds = collectTopLevelBoundaries(editor);
       for (const b of topBounds) {
-        if (startBlock.kind === "topLevel") {
-          if (b.insertPos >= startBlock.pos && b.insertPos <= startBlock.sectionEnd) {
+        if (dragGroup.kind === "topLevel") {
+          if (b.insertPos >= dragGroup.moveFrom && b.insertPos <= dragGroup.moveTo) {
             continue;
           }
+        } else if (
+          dragGroup.allSiblingsSelected &&
+          (b.insertPos === dragGroup.parentPos ||
+            b.insertPos === dragGroup.parentEnd)
+        ) {
+          continue;
         }
         boundaries.push(b);
       }
 
       if (
-        (startBlock.kind === "listItem" || startBlock.kind === "taskItem") &&
-        startBlock.parentPos !== null &&
-        startBlock.parentListType
+        dragGroup.kind === "listItem" &&
+        dragGroup.parentPos !== null &&
+        dragGroup.parentListType
       ) {
         const blocks = collectAddressableBlocks(editor).filter(
-          (b) => b.parentPos === startBlock.parentPos,
+          (b) => b.parentPos === dragGroup.parentPos,
         );
         if (blocks.length > 0) {
           const itemBounds: DropBoundary[] = [
@@ -920,8 +1057,8 @@ export const BlockHandle: React.FC<BlockHandleProps> = ({
               kind: "listItem",
               insertPos: blocks[0].pos,
               y: blocks[0].rect.top - 1,
-              parentPos: startBlock.parentPos,
-              parentListType: startBlock.parentListType,
+              parentPos: dragGroup.parentPos,
+              parentListType: dragGroup.parentListType,
             },
           ];
           for (let i = 0; i < blocks.length; i++) {
@@ -931,12 +1068,12 @@ export const BlockHandle: React.FC<BlockHandleProps> = ({
               kind: "listItem",
               insertPos: curr.end,
               y: next ? (curr.rect.bottom + next.rect.top) / 2 : curr.rect.bottom + 1,
-              parentPos: startBlock.parentPos,
-              parentListType: startBlock.parentListType,
+              parentPos: dragGroup.parentPos,
+              parentListType: dragGroup.parentListType,
             });
           }
           for (const b of itemBounds) {
-            if (b.insertPos === startBlock.pos || b.insertPos === startBlock.end) {
+            if (b.insertPos >= dragGroup.moveFrom && b.insertPos <= dragGroup.moveTo) {
               continue;
             }
             boundaries.push(b);
@@ -957,7 +1094,9 @@ export const BlockHandle: React.FC<BlockHandleProps> = ({
     };
 
     const cleanup = () => {
-      startBlock.dom.classList.remove("theseus-block-dragging");
+      for (const b of dragGroup.blocks) {
+        b.dom.classList.remove("theseus-block-dragging");
+      }
       document.body.style.userSelect = "";
       setIsDragging(false);
       setDropLineTop(null);
@@ -978,7 +1117,9 @@ export const BlockHandle: React.FC<BlockHandleProps> = ({
         setIsDragging(true);
         setTooltipCoords(null);
         closeMenu();
-        ds.block.dom.classList.add("theseus-block-dragging");
+        for (const b of ds.blocks) {
+          b.dom.classList.add("theseus-block-dragging");
+        }
         document.body.style.userSelect = "none";
       }
 
@@ -1034,57 +1175,77 @@ export const BlockHandle: React.FC<BlockHandleProps> = ({
 
       const { state, view } = editor;
       const tr = state.tr;
-      const src = ds.block;
+      const movingSize = ds.moveTo - ds.moveFrom;
+      const isMulti = ds.blocks.length > 1;
 
-      if (src.kind === "topLevel") {
-        const movingSlice = state.doc.slice(src.pos, src.sectionEnd).content;
-        if (boundary.insertPos < src.pos) {
-          tr.delete(src.pos, src.sectionEnd);
+      if (ds.kind === "topLevel") {
+        const movingSlice = state.doc.slice(ds.moveFrom, ds.moveTo).content;
+        let newStart: number;
+        if (boundary.insertPos < ds.moveFrom) {
+          tr.delete(ds.moveFrom, ds.moveTo);
           tr.insert(boundary.insertPos, movingSlice);
+          newStart = boundary.insertPos;
         } else {
           tr.insert(boundary.insertPos, movingSlice);
-          tr.delete(src.pos, src.sectionEnd);
+          tr.delete(ds.moveFrom, ds.moveTo);
+          newStart = boundary.insertPos - movingSize;
+        }
+        if (isMulti) {
+          selectMovedRange(tr, newStart, newStart + movingSize);
         }
         view.dispatch(tr);
         view.focus();
         return;
       }
 
-      // Dragging a listItem or taskItem
-      if (boundary.kind === "listItem" && boundary.parentPos === src.parentPos) {
-        const movingSlice = state.doc.slice(src.pos, src.end).content;
-        if (boundary.insertPos < src.pos) {
-          tr.delete(src.pos, src.end);
+      // Dragging listItem / taskItem block(s) within the same list
+      if (boundary.kind === "listItem" && boundary.parentPos === ds.parentPos) {
+        const movingSlice = state.doc.slice(ds.moveFrom, ds.moveTo).content;
+        let newStart: number;
+        if (boundary.insertPos < ds.moveFrom) {
+          tr.delete(ds.moveFrom, ds.moveTo);
           tr.insert(boundary.insertPos, movingSlice);
+          newStart = boundary.insertPos;
         } else {
           tr.insert(boundary.insertPos, movingSlice);
-          tr.delete(src.pos, src.end);
+          tr.delete(ds.moveFrom, ds.moveTo);
+          newStart = boundary.insertPos - movingSize;
+        }
+        if (isMulti) {
+          selectMovedRange(tr, newStart, newStart + movingSize);
         }
         view.dispatch(tr);
         view.focus();
         return;
       }
 
-      // Lifting a listItem / taskItem out to a top-level boundary
+      // Lifting listItem / taskItem block(s) out to a top-level boundary
       if (
         boundary.kind === "topLevel" &&
-        src.parentPos !== null &&
-        src.parentEnd !== null &&
-        src.parentListType
+        ds.parentPos !== null &&
+        ds.parentEnd !== null &&
+        ds.parentListType
       ) {
-        const listType = state.schema.nodes[src.parentListType];
+        const listType = state.schema.nodes[ds.parentListType];
         if (!listType) return;
-        const wrappedList = listType.createChecked(null, src.node);
+        const movingContent = state.doc.slice(ds.moveFrom, ds.moveTo).content;
+        const wrappedList = listType.createChecked(null, movingContent);
 
-        const removeStart = src.siblingCount === 1 ? src.parentPos : src.pos;
-        const removeEnd = src.siblingCount === 1 ? src.parentEnd : src.end;
+        const removeStart = ds.allSiblingsSelected ? ds.parentPos : ds.moveFrom;
+        const removeEnd = ds.allSiblingsSelected ? ds.parentEnd : ds.moveTo;
+        let newStart: number;
 
         if (boundary.insertPos <= removeStart) {
           tr.delete(removeStart, removeEnd);
           tr.insert(boundary.insertPos, wrappedList);
+          newStart = boundary.insertPos;
         } else {
           tr.insert(boundary.insertPos, wrappedList);
           tr.delete(removeStart, removeEnd);
+          newStart = boundary.insertPos - (removeEnd - removeStart);
+        }
+        if (isMulti) {
+          selectMovedRange(tr, newStart, newStart + wrappedList.nodeSize);
         }
         view.dispatch(tr);
         view.focus();

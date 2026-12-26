@@ -56,14 +56,15 @@ export const TopicStatusMenu: React.FC<TopicStatusMenuProps> = ({
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`inline-flex items-center gap-1.5 text-xs font-medium py-1 pl-2.5 pr-2 rounded-full border outline-hidden cursor-pointer transition-colors ${currentMeta.pillClassName}`}
-        title="Change status"
+        className={`inline-flex items-center gap-1.5 text-xs font-medium py-1 pl-2.5 pr-2 max-sm:w-7 max-sm:h-7 max-sm:p-0 max-sm:justify-center rounded-full border outline-hidden cursor-pointer transition-colors ${currentMeta.pillClassName}`}
+        title={`Status: ${currentMeta.label}`}
+        aria-label={`Status: ${currentMeta.label}`}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
       >
-        <span>{currentMeta.label}</span>
+        <span className="hidden sm:inline">{currentMeta.label}</span>
         <ChevronDown
-          className={`w-3 h-3 opacity-60 text-current shrink-0 transition-transform duration-150 ${
+          className={`w-4 h-4 sm:w-3 sm:h-3 max-sm:text-foreground-subtle sm:text-current opacity-100 sm:opacity-60 shrink-0 transition-transform duration-150 ${
             isOpen ? "rotate-180" : ""
           }`}
         />

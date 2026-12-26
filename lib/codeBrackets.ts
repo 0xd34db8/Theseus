@@ -238,3 +238,71 @@ export function computeCodeEnterEdit(
     cursorOffset: insert.length,
   };
 }
+
+/**
+ * Computes indentation guide levels for each line of a code block.
+ * Detects a 4-space step when all positive indents on non-empty lines are multiples of 4
+ * (with min >= 4); otherwise uses a 2-space step. Blank lines between indented lines bridge
+ * to `min(prevLevel, nextLevel)` so guides remain visually continuous.
+ */
+export function computeCodeIndentGuides(code: string): {
+  step: number;
+  levels: number[];
+} {
+  const lines = code.split("\n");
+  const leadingCols: number[] = new Array(lines.length).fill(-1);
+  let minPositive = Infinity;
+  let allMultiplesOfFour = true;
+  let hasPositive = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    let cols = 0;
+    let isBlank = true;
+    for (let j = 0; j < line.length; j++) {
+      const ch = line[j];
+      if (ch === " ") {
+        cols += 1;
+      } else if (ch === "\t") {
+        cols += 2;
+      } else {
+        isBlank = false;
+        break;
+      }
+    }
+    if (!isBlank) {
+      leadingCols[i] = cols;
+      if (cols > 0) {
+        hasPositive = true;
+        if (cols < minPositive) minPositive = cols;
+        if (cols % 4 !== 0) allMultiplesOfFour = false;
+      }
+    }
+  }
+
+  const step = hasPositive && minPositive >= 4 && allMultiplesOfFour ? 4 : 2;
+  const levels: number[] = leadingCols.map((cols) =>
+    cols === -1 ? -1 : Math.floor(cols / step),
+  );
+
+  for (let i = 0; i < levels.length; i++) {
+    if (levels[i] !== -1) continue;
+    let prev = 0;
+    for (let p = i - 1; p >= 0; p--) {
+      if (levels[p] !== -1) {
+        prev = levels[p];
+        break;
+      }
+    }
+    let next = 0;
+    for (let q = i + 1; q < levels.length; q++) {
+      if (levels[q] !== -1) {
+        next = levels[q];
+        break;
+      }
+    }
+    levels[i] = Math.min(prev, next);
+  }
+
+  return { step, levels };
+}

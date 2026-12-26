@@ -23,6 +23,7 @@ import { lowlight, LANGUAGE_LABELS } from "./lowlight";
 import { formatCode } from "@/lib/codeFormatter";
 import {
   computeCodeEnterEdit,
+  computeCodeIndentGuides,
   findMatchingBracket,
   moveLinesInText,
 } from "@/lib/codeBrackets";
@@ -194,6 +195,42 @@ function renderHastNode(
     );
   }
   return null;
+}
+
+function CodeIndentGuides({
+  code,
+  className,
+}: {
+  code: string;
+  className: string;
+}) {
+  const { step, levels } = useMemo(() => computeCodeIndentGuides(code), [code]);
+
+  if (!code || !levels.some((lvl) => lvl > 0)) {
+    return null;
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none select-none ${className}`}
+    >
+      {levels.map((level, lineIdx) => (
+        <div key={lineIdx} className="relative text-transparent">
+          {"\u00a0"}
+          {level > 0 &&
+            Array.from({ length: level }, (_, guideIdx) => (
+              <span
+                key={guideIdx}
+                data-depth={Math.min(guideIdx, 4)}
+                className="theseus-code-indent-guide"
+                style={{ left: `${guideIdx * step}ch` }}
+              />
+            ))}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function CodeBlockComponent({
@@ -775,12 +812,16 @@ export function CodeBlockComponent({
           );
           editor.view.focus();
         }}
-        className="p-4 overflow-x-auto text-xs sm:text-sm font-mono leading-relaxed selection:bg-accent/25"
+        className="relative p-4 overflow-x-auto whitespace-pre text-xs sm:text-sm font-mono leading-relaxed selection:bg-accent/25"
       >
+        <CodeIndentGuides
+          code={codeText}
+          className="absolute top-4 left-4 right-4 z-0 font-mono text-[0.8125rem] leading-[1.7] whitespace-pre"
+        />
         <NodeViewContent
           as={"code" as any}
           spellCheck={false}
-          className={activeLang ? `language-${activeLang}` : ""}
+          className={`relative z-[1] block ${activeLang ? `language-${activeLang}` : ""}`}
         />
       </pre>
 
@@ -908,9 +949,13 @@ export function CodeBlockComponent({
               </div>
 
               <div className="relative flex-1 min-w-0 grid">
+                <CodeIndentGuides
+                  code={fullscreenCode}
+                  className="col-start-1 row-start-1 m-0 px-5 py-5 font-mono text-xs sm:text-sm leading-relaxed whitespace-pre z-0"
+                />
                 <pre
                   aria-hidden="true"
-                  className="col-start-1 row-start-1 m-0 px-5 py-5 font-mono text-xs sm:text-sm leading-relaxed whitespace-pre pointer-events-none"
+                  className="relative z-[1] col-start-1 row-start-1 m-0 px-5 py-5 font-mono text-xs sm:text-sm leading-relaxed whitespace-pre pointer-events-none"
                   style={{ tabSize: 2 }}
                 >
                   <code className={activeLang ? `language-${activeLang}` : ""}>
@@ -964,7 +1009,7 @@ export function CodeBlockComponent({
                     autoComplete="off"
                     autoCorrect="off"
                     aria-label="Fullscreen code editor"
-                    className="col-start-1 row-start-1 w-full h-full m-0 px-5 py-5 font-mono text-xs sm:text-sm leading-relaxed whitespace-pre bg-transparent text-transparent caret-code-fg selection:bg-accent/25 outline-hidden resize-none overflow-hidden"
+                    className="relative z-[2] col-start-1 row-start-1 w-full h-full m-0 px-5 py-5 font-mono text-xs sm:text-sm leading-relaxed whitespace-pre bg-transparent text-transparent caret-code-fg selection:bg-accent/25 outline-hidden resize-none overflow-hidden"
                     style={{ tabSize: 2 }}
                   />
                 )}

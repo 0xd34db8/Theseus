@@ -97,9 +97,6 @@ export const NoteEditorHeader: React.FC<NoteEditorHeaderProps> = ({
         </button>
       )}
 
-      <span className="hidden sm:inline text-[11px] text-muted-foreground uppercase tracking-wider font-medium">
-        Status:
-      </span>
       <TopicStatusMenu
         topicId={selectedTopic.id}
         status={selectedTopic.status}

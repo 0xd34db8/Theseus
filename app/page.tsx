@@ -61,7 +61,7 @@ export default function HomePage() {
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [hasCopiedTreePrompt, setHasCopiedTreePrompt] = useState(false);
   const [coreSyllabusOnly, setCoreSyllabusOnly] = useState(true);
-  const [nonVerbatim, setNonVerbatim] = useState(false);
+  const [verbatimMode, setVerbatimMode] = useState(true);
   const [isOpeningSyllabus, setIsOpeningSyllabus] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const isProcessingPasteRef = useRef(false);
@@ -271,7 +271,7 @@ export default function HomePage() {
     const prompt = getSyllabusTreePrompt({
       rawText: activeTab === "text" && rawText.trim() ? rawText : undefined,
       coreOnly: coreSyllabusOnly,
-      nonVerbatim,
+      nonVerbatim: !verbatimMode,
     });
     try {
       await navigator.clipboard.writeText(prompt);
@@ -475,7 +475,7 @@ export default function HomePage() {
                 },
                 preferredTitle: title,
                 coreOnly: coreSyllabusOnly,
-                nonVerbatim,
+                nonVerbatim: !verbatimMode,
               },
               getAIConfig(),
             );
@@ -486,7 +486,7 @@ export default function HomePage() {
                 text: processed.text,
                 preferredTitle: title,
                 coreOnly: coreSyllabusOnly,
-                nonVerbatim,
+                nonVerbatim: !verbatimMode,
               },
               getAIConfig(),
             );
@@ -514,7 +514,7 @@ export default function HomePage() {
             text: rawText.trim(),
             preferredTitle: title,
             coreOnly: coreSyllabusOnly,
-            nonVerbatim,
+            nonVerbatim: !verbatimMode,
           },
           getAIConfig(),
         );
@@ -748,10 +748,10 @@ export default function HomePage() {
                 tooltip="Excludes non-core sections like lab experiments, course outcomes, reference books, and grading schemes."
               />
               <SliderToggle
-                checked={nonVerbatim}
-                onChange={setNonVerbatim}
-                label="Non-verbatim Mode"
-                tooltip="Allows the AI the liberty to modify, add, or reorganize topics. By default (verbatim), it strictly preserves the original syllabus text without additions."
+                checked={verbatimMode}
+                onChange={setVerbatimMode}
+                label="Verbatim mode"
+                tooltip="Strictly preserves the original syllabus text without additions. Turn off to let the AI modify, add, or reorganize topics."
               />
             </div>
 
