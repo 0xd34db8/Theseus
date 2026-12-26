@@ -4,11 +4,48 @@ const OPEN_TO_CLOSE: Record<string, string> = {
   "{": "}",
 };
 
+export const SURROUND_PAIRS: Record<string, string> = {
+  "(": ")",
+  "[": "]",
+  "{": "}",
+  "<": ">",
+  '"': '"',
+  "'": "'",
+  "`": "`",
+};
+
 const CLOSE_TO_OPEN: Record<string, string> = {
   ")": "(",
   "]": "[",
   "}": "{",
 };
+
+/**
+ * Wraps the selected range `[selStart, selEnd]` in `text` with a matching pair
+ * when `key` is a supported opening delimiter. Returns updated text and selection
+ * spanning the wrapped content, or `null` when `key` does not wrap or selection is empty.
+ */
+export function wrapSelectionWithPair(
+  text: string,
+  selStart: number,
+  selEnd: number,
+  key: string,
+): { text: string; selStart: number; selEnd: number } | null {
+  const close = SURROUND_PAIRS[key];
+  if (!close) return null;
+
+  const from = Math.max(0, Math.min(selStart, selEnd, text.length));
+  const to = Math.max(0, Math.min(Math.max(selStart, selEnd), text.length));
+  if (from === to) return null;
+
+  const open = key;
+  return {
+    text:
+      text.slice(0, from) + open + text.slice(from, to) + close + text.slice(to),
+    selStart: from + open.length,
+    selEnd: to + open.length,
+  };
+}
 
 interface ProtectedSpan {
   start: number;

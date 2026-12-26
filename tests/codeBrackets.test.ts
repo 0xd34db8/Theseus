@@ -5,6 +5,7 @@ import {
   computeCodeIndentGuides,
   findMatchingBracket,
   moveLinesInText,
+  wrapSelectionWithPair,
 } from "@/lib/codeBrackets";
 
 test("findMatchingBracket matches adjacent opening and closing brackets", () => {
@@ -190,4 +191,52 @@ test("computeCodeIndentGuides detects 2-space and 4-space steps and bridges blan
     step: 2,
     levels: [0, 1, 0],
   });
+});
+
+test("wrapSelectionWithPair wraps selected text for all supported delimiters", () => {
+  const cases: Array<[string, string]> = [
+    ["(", "(hello)"],
+    ["[", "[hello]"],
+    ["{", "{hello}"],
+    ["<", "<hello>"],
+    ['"', '"hello"'],
+    ["'", "'hello'"],
+    ["`", "`hello`"],
+  ];
+
+  for (const [key, expected] of cases) {
+    assert.deepEqual(wrapSelectionWithPair("a hello b", 2, 7, key), {
+      text: `a ${expected} b`,
+      selStart: 3,
+      selEnd: 8,
+    });
+  }
+});
+
+test("wrapSelectionWithPair supports backward selection and ignores collapsed or unsupported keys", () => {
+  // Backward selection (selStart > selEnd) normalizes to wrapped content bounds
+  assert.deepEqual(wrapSelectionWithPair("hello", 5, 0, "("), {
+    text: "(hello)",
+    selStart: 1,
+    selEnd: 6,
+  });
+
+  // Nested repeated wrapping
+  const once = wrapSelectionWithPair("value", 0, 5, "[");
+  assert.ok(once);
+  const twice = wrapSelectionWithPair(once.text, once.selStart, once.selEnd, "`");
+  assert.deepEqual(twice, {
+    text: "[`value`]",
+    selStart: 2,
+    selEnd: 7,
+  });
+
+  // Collapsed selection, closing delimiters, and plain characters return null
+  assert.equal(wrapSelectionWithPair("hello", 2, 2, "("), null);
+  assert.equal(wrapSelectionWithPair("hello", 0, 5, ")"), null);
+  assert.equal(wrapSelectionWithPair("hello", 0, 5, "]"), null);
+  assert.equal(wrapSelectionWithPair("hello", 0, 5, "}"), null);
+  assert.equal(wrapSelectionWithPair("hello", 0, 5, ">"), null);
+  assert.equal(wrapSelectionWithPair("hello", 0, 5, "a"), null);
+  assert.equal(wrapSelectionWithPair("", 0, 0, '"'), null);
 });

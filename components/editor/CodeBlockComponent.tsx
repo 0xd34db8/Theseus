@@ -26,6 +26,7 @@ import {
   computeCodeIndentGuides,
   findMatchingBracket,
   moveLinesInText,
+  wrapSelectionWithPair,
 } from "@/lib/codeBrackets";
 import {
   createCodeHistory,
@@ -540,6 +541,36 @@ export function CodeBlockComponent({
     e: React.KeyboardEvent<HTMLTextAreaElement>,
   ) => {
     const el = e.currentTarget;
+    const isAltGraph = e.getModifierState?.("AltGraph") ?? false;
+
+    if (
+      !e.nativeEvent.isComposing &&
+      (isAltGraph || (!e.ctrlKey && !e.metaKey && !e.altKey))
+    ) {
+      const wrapped = wrapSelectionWithPair(
+        el.value,
+        el.selectionStart,
+        el.selectionEnd,
+        e.key,
+      );
+      if (wrapped) {
+        e.preventDefault();
+        const direction = el.selectionDirection || "none";
+        setFullscreenCode(wrapped.text);
+        setCursorOffset(wrapped.selStart);
+        recordFullscreenHistory(
+          wrapped.text,
+          wrapped.selStart,
+          wrapped.selEnd,
+          true,
+        );
+        applyCodeUpdate(wrapped.text);
+        requestAnimationFrame(() => {
+          el.setSelectionRange(wrapped.selStart, wrapped.selEnd, direction);
+        });
+        return;
+      }
+    }
 
     if (
       e.altKey &&

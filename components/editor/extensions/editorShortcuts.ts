@@ -1,6 +1,7 @@
 import { Extension, InputRule } from "@tiptap/core";
-import { TextSelection } from "@tiptap/pm/state";
-import { moveLinesInText } from "@/lib/codeBrackets";
+import { Mark } from "@tiptap/pm/model";
+import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { moveLinesInText, SURROUND_PAIRS } from "@/lib/codeBrackets";
 import {
   SectionCollapsePluginKey,
   computeTopLevelBlocks,
@@ -262,13 +263,92 @@ function createProseArrowRule(find: RegExp, replacement: string): InputRule {
   });
 }
 
+const surroundSelectionKey = new PluginKey("surroundSelection");
+
 /**
- * Keyboard shortcuts for rich formatting actions, line/block moving, and Tab indentation.
+ * Keyboard shortcuts for rich formatting actions, line/block moving, selection wrapping, and Tab indentation.
  * Priority is lower than default (100) so Table and ListItem/TaskItem Tab handlers run first.
  */
 export const CustomShortcuts = Extension.create({
   name: "customShortcuts",
   priority: 50,
+  addProseMirrorPlugins() {
+    const surroundSelectionPlugin = new Plugin({
+      key: surroundSelectionKey,
+      props: {
+        handleKeyDown: (view, event) => {
+          const isAltGraph = event.getModifierState?.("AltGraph") ?? false;
+          if (
+            event.isComposing ||
+            view.composing ||
+            !view.editable ||
+            (!isAltGraph && (event.ctrlKey || event.metaKey || event.altKey))
+          ) {
+            return false;
+          }
+
+          const close = SURROUND_PAIRS[event.key];
+          if (!close) return false;
+
+          const { state } = view;
+          const { selection } = state;
+          if (!(selection instanceof TextSelection) || selection.empty) {
+            return false;
+          }
+
+          const { from, to, anchor, head, $from, $to } = selection;
+          if (!$from.parent.inlineContent || !$to.parent.inlineContent) {
+            return false;
+          }
+
+          event.preventDefault();
+
+          const isInCodeBlock =
+            $from.parent.type.spec.code || $to.parent.type.spec.code;
+          if (event.key === "`" && !isInCodeBlock && state.schema.marks.code) {
+            const tr = state.tr.addMark(
+              from,
+              to,
+              state.schema.marks.code.create(),
+            );
+            view.dispatch(tr.scrollIntoView());
+            return true;
+          }
+
+          const open = event.key;
+          let wrapMarks: readonly Mark[] = [];
+          if ($from.sameParent($to)) {
+            const beforeMarks = $from.nodeBefore?.marks;
+            const afterMarks = $to.nodeAfter?.marks;
+            if (beforeMarks && afterMarks) {
+              wrapMarks = beforeMarks.filter((m) =>
+                afterMarks.some((other) => other.eq(m)),
+              );
+            }
+          }
+
+          const { tr, schema } = state;
+          tr.insert(to, schema.text(close, wrapMarks));
+          tr.insert(from, schema.text(open, wrapMarks));
+
+          const newFrom = from + open.length;
+          const newTo = to + open.length;
+          const isBackward = anchor > head;
+          tr.setSelection(
+            TextSelection.create(
+              tr.doc,
+              isBackward ? newTo : newFrom,
+              isBackward ? newFrom : newTo,
+            ),
+          );
+          view.dispatch(tr.scrollIntoView());
+          return true;
+        },
+      },
+    });
+
+    return [surroundSelectionPlugin];
+  },
   addInputRules() {
     return [
       createProseArrowRule(/←>$/, "↔"),
