@@ -63,9 +63,6 @@ Whenever adding or modifying any persisted field, note metadata, custom editor n
 - Status color tokens (`--status-done-*`, `--status-partial-*`, `--status-barely-*`, `--status-untouched-*`, `--status-oos-*`) are immutable semantic colors (Done = blue, Partially = green, Barely = red, Untouched / Out of scope = neutral gray) and must never be re-tinted to match theme accents.
 - Always verify any new token class exists in `app/globals.css` across all themes before using it.
 
-- lock status color tokens to immutable semantic colors across all themes
-- Keep status tokens identical across light, dark, nord, midnight, forest, sepia themes (Done = blue, Partially = green, Barely = red, Untouched / Out of scope = neutral gray) instead of re-tinting them to match theme accents
-
 # Commit Message Syntax
 
 **Standard Format:**
