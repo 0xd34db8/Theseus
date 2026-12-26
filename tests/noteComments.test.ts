@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  computeAllTargetOccurrences,
   computeTargetOccurrence,
   groupCommentsByTarget,
   normalizeAnchorText,
@@ -124,4 +125,57 @@ test("groupCommentsByTarget separates matched threads and orphans", () => {
   assert.equal(grouped.byTargetIndex.get(1), undefined);
   assert.equal(grouped.orphans.length, 1);
   assert.equal(grouped.orphans[0].id, "orphan");
+});
+
+test("computeAllTargetOccurrences matches computeTargetOccurrence in one pass", () => {
+  const targets: CommentTargetDescriptor[] = [
+    { targetType: "paragraph", text: "Same" },
+    { targetType: "heading", text: "Same" },
+    { targetType: "paragraph", text: "  Same  " },
+    { targetType: "image", text: "", src: "asset://x.png" },
+    { targetType: "image", text: "", src: "asset://x.png" },
+    { targetType: "image", text: "", src: "asset://y.png" },
+    { targetType: "paragraph", text: "Same" },
+  ];
+
+  const expected = targets.map((_, i) => computeTargetOccurrence(targets, i));
+  assert.deepEqual(computeAllTargetOccurrences(targets), expected);
+});
+
+test("resolveCommentTargetIndex falls back to token overlap after minor middle edits", () => {
+  const targets: CommentTargetDescriptor[] = [
+    { targetType: "paragraph", text: "Unrelated intro paragraph here." },
+    {
+      targetType: "paragraph",
+      text: "Write concise failing unit tests before implementing feature logic.",
+    },
+    {
+      targetType: "heading",
+      text: "Testing strategy overview",
+    },
+  ];
+
+  // Middle words changed, >= 50% token overlap within same targetType matches index 1
+  assert.equal(
+    resolveCommentTargetIndex(
+      targets,
+      makeComment({
+        targetType: "paragraph",
+        anchorText: "Write failing tests before implementing logic",
+      }),
+    ),
+    1,
+  );
+
+  // Too few shared tokens stays orphaned (-1)
+  assert.equal(
+    resolveCommentTargetIndex(
+      targets,
+      makeComment({
+        targetType: "paragraph",
+        anchorText: "Completely rewritten database migration notes",
+      }),
+    ),
+    -1,
+  );
 });

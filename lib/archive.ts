@@ -1,5 +1,6 @@
 import { zip, unzip, strToU8, strFromU8, type AsyncZippable } from "fflate";
 import {
+  AnchoredComment,
   NoteComment,
   StoredAssetRecord,
   StoredNoteRecord,
@@ -31,6 +32,7 @@ interface ArchiveNoteMeta {
   updatedAt: string;
   file: string;
   commentsFile?: string;
+  anchoredCommentsFile?: string;
 }
 
 export interface ImportedTheseusArchive {
@@ -196,6 +198,32 @@ export async function buildTheseusArchiveBlob(
       meta.commentsFile = commentsFile;
     }
 
+    if (
+      Array.isArray(note.anchoredComments) &&
+      note.anchoredComments.length > 0
+    ) {
+      const exportedAnchoredComments: AnchoredComment[] =
+        note.anchoredComments.map((c) => {
+          if (c.anchorSrc) {
+            for (const id of collectAssetIdsFromText(c.anchorSrc)) {
+              referencedAssetIds.add(id);
+            }
+          }
+          return {
+            ...c,
+            ...(c.anchorSrc
+              ? { anchorSrc: rewriteAppUrisToArchivePaths(c.anchorSrc) }
+              : {}),
+          };
+        });
+      const anchoredCommentsFile = `${safeName}.anchored-comments.json`;
+      files[`notes/${anchoredCommentsFile}`] = [
+        strToU8(JSON.stringify(exportedAnchoredComments, null, 2)),
+        { level: 6 },
+      ];
+      meta.anchoredCommentsFile = anchoredCommentsFile;
+    }
+
     notesIndex[rec.topicId] = meta;
   }
 
@@ -337,12 +365,38 @@ export async function importTheseusArchive(
             }
           }
 
+          let anchoredComments: AnchoredComment[] | undefined;
+          if (meta.anchoredCommentsFile) {
+            const anchoredBytes =
+              entries[`notes/${meta.anchoredCommentsFile}`];
+            if (anchoredBytes) {
+              try {
+                const parsedAnchored = JSON.parse(
+                  strFromU8(anchoredBytes),
+                ) as AnchoredComment[];
+                if (Array.isArray(parsedAnchored)) {
+                  anchoredComments = parsedAnchored.map((c) => ({
+                    ...c,
+                    anchorSrc:
+                      typeof c.anchorSrc === "string" && c.anchorSrc
+                        ? rewriteArchivePathsToAppUris(
+                            c.anchorSrc,
+                            knownAssetIds,
+                          )
+                        : undefined,
+                  }));
+                }
+              } catch {}
+            }
+          }
+
           const note: TopicNote = {
             id: meta.id || `note-${topicId}`,
             title: meta.title || "",
             content,
             updatedAt: meta.updatedAt || "",
             ...(subComments !== undefined ? { subComments } : {}),
+            ...(anchoredComments !== undefined ? { anchoredComments } : {}),
           };
 
           notes.push({

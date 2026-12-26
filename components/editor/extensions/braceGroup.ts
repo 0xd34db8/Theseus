@@ -7,6 +7,7 @@ import { Fragment } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer } from "@tiptap/react";
+import { serializeBraceGroupHtml } from "@/lib/markdownHtml";
 import { BraceGroupNodeView } from "../BraceGroupNode";
 
 const LIST_NODE_TYPES = new Set(["bulletList", "orderedList", "taskList"]);
@@ -477,7 +478,7 @@ export const BraceGroup = TiptapNode.create({
             Fragment.from(node),
             node.type.schema,
           );
-          state.write(html);
+          state.write(serializeBraceGroupHtml(html));
           state.closeBlock(node);
         },
         parse: {},

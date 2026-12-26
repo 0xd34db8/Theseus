@@ -60,8 +60,46 @@ export function computeTargetOccurrence(
 }
 
 /**
+ * Computes 0-based occurrence indices for every target in a single O(N) pass,
+ * grouping by `(targetType, src)` for media nodes and `(targetType, normalized text)` otherwise.
+ */
+export function computeAllTargetOccurrences(
+  targets: CommentTargetDescriptor[],
+): number[] {
+  const counts = new Map<string, number>();
+  const occurrences: number[] = new Array(targets.length);
+
+  for (let i = 0; i < targets.length; i++) {
+    const target = targets[i];
+    const key = target.src
+      ? `${target.targetType}\0src\0${target.src}`
+      : `${target.targetType}\0txt\0${normalizeAnchorText(target.text)}`;
+    const next = counts.get(key) ?? 0;
+    occurrences[i] = next;
+    counts.set(key, next + 1);
+  }
+
+  return occurrences;
+}
+
+function tokenizeForOverlap(normalizedLower: string): string[] {
+  const matches = normalizedLower.match(/[a-z0-9]+/g);
+  if (!matches) return [];
+  const seen = new Set<string>();
+  const tokens: string[] = [];
+  for (const word of matches) {
+    if (word.length >= 3 && !seen.has(word)) {
+      seen.add(word);
+      tokens.push(word);
+    }
+  }
+  return tokens;
+}
+
+/**
  * Resolves an `AnchoredComment` to the best matching index in `targets`, or `-1` if orphaned.
- * Priority: exact media `src` -> exact `(type, text)` -> partial `(type, text)` -> cross-type text match.
+ * Priority: exact media `src` -> exact `(type, text)` -> partial `(type, text)`
+ * -> cross-type text match -> same-type word-overlap fallback.
  */
 export function resolveCommentTargetIndex(
   targets: CommentTargetDescriptor[],
@@ -161,6 +199,41 @@ export function resolveCommentTargetIndex(
   }
   if (crossTypeExact.length > 0) return pickByOccurrence(crossTypeExact);
   if (crossTypePartial.length > 0) return pickByOccurrence(crossTypePartial);
+
+  // 5. Same-type token-overlap fallback (keeps comments attached after minor middle-of-sentence edits)
+  if (anchorNorm.length >= 6) {
+    const anchorTokens = tokenizeForOverlap(anchorNorm);
+    if (anchorTokens.length >= 2) {
+      let bestOverlap = 0;
+      let tiedIndices: number[] = [];
+
+      for (let i = 0; i < targets.length; i++) {
+        if (targets[i].targetType !== comment.targetType) continue;
+        const candidate = normalizedTexts[i];
+        if (!candidate) continue;
+        const candidateTokens = new Set(tokenizeForOverlap(candidate));
+        if (candidateTokens.size === 0) continue;
+
+        let overlap = 0;
+        for (const token of anchorTokens) {
+          if (candidateTokens.has(token)) overlap++;
+        }
+
+        if (overlap / anchorTokens.length >= 0.5) {
+          if (overlap > bestOverlap) {
+            bestOverlap = overlap;
+            tiedIndices = [i];
+          } else if (overlap === bestOverlap) {
+            tiedIndices.push(i);
+          }
+        }
+      }
+
+      if (tiedIndices.length > 0) {
+        return pickByOccurrence(tiedIndices);
+      }
+    }
+  }
 
   return -1;
 }

@@ -14,7 +14,7 @@ import {
   Check,
 } from "lucide-react";
 import {
-  computeTargetOccurrence,
+  computeAllTargetOccurrences,
   formatCommentTimestamp,
   groupCommentsByTarget,
   normalizeAnchorText,
@@ -163,16 +163,16 @@ function collectCommentTargets(editor: Editor): ResolvedTarget[] {
       return;
     }
 
-    const descriptor: CommentTargetDescriptor = { targetType, text, src };
-    const occurrence = computeTargetOccurrence(targets, targets.length);
     targets.push({
-      ...descriptor,
+      targetType,
+      text,
+      src,
       pos,
       end,
       dom,
       rect,
       isInlineMedia,
-      occurrence,
+      occurrence: 0,
     });
   };
 
@@ -212,9 +212,10 @@ function collectCommentTargets(editor: Editor): ResolvedTarget[] {
     pushTarget(top.pos, top.end, top.node);
   }
 
-  // Recompute occurrence indices accurately across all pushed targets
+  // Single O(N) pass to assign occurrence indices across all targets
+  const occurrences = computeAllTargetOccurrences(targets);
   for (let i = 0; i < targets.length; i++) {
-    targets[i].occurrence = computeTargetOccurrence(targets, i);
+    targets[i].occurrence = occurrences[i];
   }
 
   return targets;
@@ -290,11 +291,21 @@ export const BlockComments: React.FC<BlockCommentsProps> = ({
   const [draftText, setDraftText] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState("");
+  const [orphansPopoverCoords, setOrphansPopoverCoords] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
 
   const popoverRef = useRef<HTMLDivElement>(null);
+  const orphansPopoverRef = useRef<HTMLDivElement>(null);
+  const orphansTriggerRef = useRef<HTMLButtonElement>(null);
   const draftInputRef = useRef<HTMLTextAreaElement>(null);
   const lastNonceRef = useRef<number | null>(null);
   const hoverButtonActiveRef = useRef<boolean>(false);
+  const targetsRef = useRef<ResolvedTarget[]>([]);
+  targetsRef.current = targets;
+  const hoveredIdxRef = useRef<number | null>(null);
+  hoveredIdxRef.current = hoveredIdx;
 
   const refreshTargets = useCallback(() => {
     if (!editor || editor.isDestroyed || !wrapperRef.current) {
@@ -313,9 +324,18 @@ export const BlockComments: React.FC<BlockCommentsProps> = ({
       rafId = requestAnimationFrame(refreshTargets);
     };
 
+    const onTransaction = ({ transaction }: { transaction: any }) => {
+      if (
+        transaction?.docChanged ||
+        Boolean(transaction?.getMeta?.(SectionCollapsePluginKey))
+      ) {
+        schedule();
+      }
+    };
+
     schedule();
     editor.on("update", schedule);
-    editor.on("transaction", schedule);
+    editor.on("transaction", onTransaction);
 
     const scrollEl = scrollContainerRef.current;
     scrollEl?.addEventListener("scroll", schedule, { passive: true });
@@ -333,7 +353,7 @@ export const BlockComments: React.FC<BlockCommentsProps> = ({
     return () => {
       cancelAnimationFrame(rafId);
       editor.off("update", schedule);
-      editor.off("transaction", schedule);
+      editor.off("transaction", onTransaction);
       scrollEl?.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
       resizeObserver?.disconnect();
@@ -348,47 +368,94 @@ export const BlockComments: React.FC<BlockCommentsProps> = ({
       return;
     }
 
-    const handleMouseMove = (e: MouseEvent) => {
-      if (hoverButtonActiveRef.current) return;
-      if (activePopover !== null) return;
+    let rafId = 0;
+    let pendingEvent: {
+      target: EventTarget | null;
+      clientX: number;
+      clientY: number;
+    } | null = null;
 
-      const fresh = collectCommentTargets(editor);
+    const resolveHoveredTarget = () => {
+      rafId = 0;
+      const ev = pendingEvent;
+      pendingEvent = null;
+      if (!ev || hoverButtonActiveRef.current || activePopover !== null) return;
+
+      const list = targetsRef.current;
+      const eventNode = ev.target instanceof Node ? ev.target : null;
       let bestIdx: number | null = null;
-      let bestScore = Infinity;
+      let bestArea = Infinity;
 
-      for (let i = 0; i < fresh.length; i++) {
-        const t = fresh[i];
-        const r = t.rect;
-        // Include right gutter so moving horizontally toward the comment button keeps it visible
-        const rightBound = t.isInlineMedia ? r.right + 4 : r.right + 56;
-        const leftBound = t.isInlineMedia ? r.left - 4 : r.left - 16;
-        if (
-          e.clientY >= r.top - 3 &&
-          e.clientY <= r.bottom + 3 &&
-          e.clientX >= leftBound &&
-          e.clientX <= rightBound
-        ) {
-          const area = Math.max(1, r.width * r.height);
-          if (area < bestScore) {
-            bestScore = area;
-            bestIdx = i;
+      // Fast path: direct DOM containment against cached targets
+      if (eventNode) {
+        for (let i = 0; i < list.length; i++) {
+          const t = list[i];
+          if (t.dom.contains(eventNode)) {
+            const area = Math.max(1, t.rect.width * t.rect.height);
+            if (area < bestArea) {
+              bestArea = area;
+              bestIdx = i;
+            }
           }
         }
       }
 
-      setTargets(fresh);
-      setHoveredIdx(bestIdx);
+      // Fallback: Y-band hit-test for the right gutter or margins outside direct target nodes
+      if (bestIdx === null) {
+        for (let i = 0; i < list.length; i++) {
+          const t = list[i];
+          const r = t.dom.getBoundingClientRect();
+          const rightBound = t.isInlineMedia ? r.right + 4 : r.right + 56;
+          const leftBound = t.isInlineMedia ? r.left - 4 : r.left - 16;
+          if (
+            ev.clientY >= r.top - 3 &&
+            ev.clientY <= r.bottom + 3 &&
+            ev.clientX >= leftBound &&
+            ev.clientX <= rightBound
+          ) {
+            const area = Math.max(1, r.width * r.height);
+            if (area < bestArea) {
+              bestArea = area;
+              bestIdx = i;
+            }
+          }
+        }
+      }
+
+      if (bestIdx !== hoveredIdxRef.current) {
+        setHoveredIdx(bestIdx);
+      }
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (hoverButtonActiveRef.current || activePopover !== null) return;
+      pendingEvent = {
+        target: e.target,
+        clientX: e.clientX,
+        clientY: e.clientY,
+      };
+      if (!rafId) {
+        rafId = requestAnimationFrame(resolveHoveredTarget);
+      }
     };
 
     const handleMouseLeave = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      pendingEvent = null;
       if (hoverButtonActiveRef.current || activePopover !== null) return;
-      setHoveredIdx(null);
+      if (hoveredIdxRef.current !== null) {
+        setHoveredIdx(null);
+      }
       setTooltipCoords(null);
     };
 
     wrapper.addEventListener("mousemove", handleMouseMove);
     wrapper.addEventListener("mouseleave", handleMouseLeave);
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       wrapper.removeEventListener("mousemove", handleMouseMove);
       wrapper.removeEventListener("mouseleave", handleMouseLeave);
     };
@@ -427,6 +494,15 @@ export const BlockComments: React.FC<BlockCommentsProps> = ({
     });
   }, [openRequest, editor]);
 
+  // Close active target popover if its target was removed from the doc
+  useEffect(() => {
+    if (activePopover !== null && !targets[activePopover.targetIndex]) {
+      setActivePopover(null);
+      setEditingId(null);
+      setEditingText("");
+    }
+  }, [activePopover, targets]);
+
   // Autofocus draft input when popover opens
   useEffect(() => {
     if (activePopover) {
@@ -434,9 +510,9 @@ export const BlockComments: React.FC<BlockCommentsProps> = ({
     }
   }, [activePopover]);
 
-  // Dismiss popover on Escape or outside click
+  // Dismiss target/orphans popovers on Escape or outside click
   useEffect(() => {
-    if (!activePopover) return;
+    if (!activePopover && !orphansPopoverCoords) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -447,8 +523,10 @@ export const BlockComments: React.FC<BlockCommentsProps> = ({
         if (editingId) {
           setEditingId(null);
           setEditingText("");
-        } else {
+        } else if (activePopover) {
           setActivePopover(null);
+        } else {
+          setOrphansPopoverCoords(null);
         }
       }
     };
@@ -457,11 +535,13 @@ export const BlockComments: React.FC<BlockCommentsProps> = ({
       const target = e.target as HTMLElement | null;
       if (
         popoverRef.current?.contains(target) ||
+        orphansPopoverRef.current?.contains(target) ||
         target?.closest("[data-comment-trigger]")
       ) {
         return;
       }
       setActivePopover(null);
+      setOrphansPopoverCoords(null);
       setEditingId(null);
       setEditingText("");
     };
@@ -472,10 +552,16 @@ export const BlockComments: React.FC<BlockCommentsProps> = ({
       window.removeEventListener("keydown", handleKeyDown, true);
       document.removeEventListener("mousedown", handleMouseDown);
     };
-  }, [activePopover, editingId]);
+  }, [activePopover, orphansPopoverCoords, editingId]);
 
   const wrapperRect = wrapperRef.current?.getBoundingClientRect();
-  const { byTargetIndex } = groupCommentsByTarget(targets, comments);
+  const { byTargetIndex, orphans } = groupCommentsByTarget(targets, comments);
+
+  useEffect(() => {
+    if (orphansPopoverCoords && orphans.length === 0) {
+      setOrphansPopoverCoords(null);
+    }
+  }, [orphansPopoverCoords, orphans.length]);
 
   const openPopoverForTarget = (
     idx: number,
@@ -804,6 +890,101 @@ export const BlockComments: React.FC<BlockCommentsProps> = ({
                 </button>
               </div>
             )}
+          </div>,
+          document.body,
+        )}
+
+      {/* Unattached / orphaned comments pill + popover */}
+      {orphans.length > 0 && (
+        <div
+          contentEditable={false}
+          className="mt-6 flex justify-end select-none"
+        >
+          <button
+            ref={orphansTriggerRef}
+            type="button"
+            data-comment-trigger="true"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (orphansPopoverCoords) {
+                setOrphansPopoverCoords(null);
+                return;
+              }
+              setActivePopover(null);
+              const rect = e.currentTarget.getBoundingClientRect();
+              setOrphansPopoverCoords(clampPopoverCoords(rect, 288, 240));
+            }}
+            className="h-6 px-2 inline-flex items-center gap-1.5 rounded-md bg-subtle border border-border text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-card transition-colors cursor-pointer font-manrope"
+          >
+            <MessageSquare className="w-3 h-3 shrink-0" />
+            <span>{orphans.length} unattached</span>
+          </button>
+        </div>
+      )}
+
+      {orphansPopoverCoords &&
+        orphans.length > 0 &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={orphansPopoverRef}
+            data-floating-editor-ui="true"
+            style={{
+              position: "fixed",
+              top: `${orphansPopoverCoords.top}px`,
+              left: `${orphansPopoverCoords.left}px`,
+              zIndex: 9999,
+            }}
+            className="w-72 max-w-[calc(100vw-1.5rem)] bg-card border border-border rounded-xl text-xs text-foreground font-manrope overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-border-subtle">
+              <div className="text-[11px] font-semibold text-foreground leading-tight">
+                Unattached comments
+              </div>
+              <button
+                type="button"
+                onClick={() => setOrphansPopoverCoords(null)}
+                aria-label="Close unattached comments"
+                className="w-6 h-6 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-subtle cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="max-h-60 overflow-y-auto divide-y divide-border-subtle">
+              {orphans.map((comment) => (
+                <div key={comment.id} className="px-3 py-2.5 group/orphan">
+                  <div className="text-[10px] text-muted-foreground truncate mb-1">
+                    {comment.anchorText ||
+                      TARGET_LABELS[comment.targetType] ||
+                      "Comment"}
+                  </div>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs text-foreground whitespace-pre-wrap wrap-break-word leading-relaxed flex-1 m-0">
+                      {comment.text}
+                    </p>
+                    {!isReadingMode && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteComment(comment.id)}
+                        aria-label="Delete comment"
+                        className="w-5 h-5 inline-flex items-center justify-center rounded text-muted-foreground hover:text-red-500 hover:bg-red-500/10 cursor-pointer shrink-0 opacity-0 group-hover/orphan:opacity-100 focus-within:opacity-100 transition-opacity"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground mt-1">
+                    {comment.updatedAt
+                      ? `Edited ${comment.updatedAt}`
+                      : comment.createdAt}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>,
           document.body,
         )}
