@@ -6,6 +6,13 @@ export interface CommentTargetDescriptor {
   src?: string;
 }
 
+export interface PositionedCommentTarget extends CommentTargetDescriptor {
+  pos: number;
+  end: number;
+}
+
+export type MappedTargetStatus = "alive" | "deleted" | "emptied";
+
 const MAX_ANCHOR_TEXT_LENGTH = 160;
 
 /**
@@ -60,6 +67,16 @@ export function computeTargetOccurrence(
 }
 
 /**
+ * Returns a stable key grouping identical targets by `(targetType, src)` for media nodes
+ * or `(targetType, normalized text)` otherwise.
+ */
+export function getTargetIdentityKey(target: CommentTargetDescriptor): string {
+  return target.src
+    ? `${target.targetType}\0src\0${target.src}`
+    : `${target.targetType}\0txt\0${normalizeAnchorText(target.text)}`;
+}
+
+/**
  * Computes 0-based occurrence indices for every target in a single O(N) pass,
  * grouping by `(targetType, src)` for media nodes and `(targetType, normalized text)` otherwise.
  */
@@ -70,10 +87,7 @@ export function computeAllTargetOccurrences(
   const occurrences: number[] = new Array(targets.length);
 
   for (let i = 0; i < targets.length; i++) {
-    const target = targets[i];
-    const key = target.src
-      ? `${target.targetType}\0src\0${target.src}`
-      : `${target.targetType}\0txt\0${normalizeAnchorText(target.text)}`;
+    const key = getTargetIdentityKey(targets[i]);
     const next = counts.get(key) ?? 0;
     occurrences[i] = next;
     counts.set(key, next + 1);
@@ -266,4 +280,73 @@ export function groupCommentsByTarget(
   }
 
   return { byTargetIndex, orphans };
+}
+
+/**
+ * Prunes anchored comments whose attached element was deleted, emptied, or removed via pure deletion.
+ * Preserves pre-existing orphaned comments, block moves/reorders, block type conversions, and rewritten text.
+ * Returns the original `comments` reference when nothing is pruned.
+ */
+export function pruneDeletedElementComments(
+  comments: AnchoredComment[],
+  oldTargets: PositionedCommentTarget[],
+  newTargets: PositionedCommentTarget[],
+  getMappedStatus: (target: PositionedCommentTarget) => MappedTargetStatus,
+  isPureDeletionInTarget?: (target: PositionedCommentTarget) => boolean,
+): AnchoredComment[] {
+  if (comments.length === 0) return comments;
+
+  const countByKey = (targets: PositionedCommentTarget[]) => {
+    const counts = new Map<string, number>();
+    for (const target of targets) {
+      const key = getTargetIdentityKey(target);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  };
+
+  let oldKeyCounts: Map<string, number> | null = null;
+  let newKeyCounts: Map<string, number> | null = null;
+
+  const kept: AnchoredComment[] = [];
+  let changed = false;
+
+  for (const comment of comments) {
+    const oldIdx = resolveCommentTargetIndex(oldTargets, comment);
+    if (oldIdx === -1) {
+      kept.push(comment);
+      continue;
+    }
+
+    const oldTarget = oldTargets[oldIdx];
+    const newIdx = resolveCommentTargetIndex(newTargets, comment);
+    const status = getMappedStatus(oldTarget);
+
+    if (newIdx === -1) {
+      if (
+        status === "deleted" ||
+        status === "emptied" ||
+        (status === "alive" && Boolean(isPureDeletionInTarget?.(oldTarget)))
+      ) {
+        changed = true;
+        continue;
+      }
+      kept.push(comment);
+      continue;
+    }
+
+    if (status === "deleted") {
+      if (!oldKeyCounts) oldKeyCounts = countByKey(oldTargets);
+      if (!newKeyCounts) newKeyCounts = countByKey(newTargets);
+      const key = getTargetIdentityKey(oldTarget);
+      if ((newKeyCounts.get(key) ?? 0) < (oldKeyCounts.get(key) ?? 0)) {
+        changed = true;
+        continue;
+      }
+    }
+
+    kept.push(comment);
+  }
+
+  return changed ? kept : comments;
 }

@@ -19,6 +19,8 @@ import {
   groupCommentsByTarget,
   normalizeAnchorText,
   type CommentTargetDescriptor,
+  type MappedTargetStatus,
+  type PositionedCommentTarget,
 } from "@/lib/noteComments";
 import {
   SectionCollapsePluginKey,
@@ -97,7 +99,7 @@ function resolveTargetDom(editor: Editor, pos: number): HTMLElement | null {
   return null;
 }
 
-function extractNodeSummaryText(node: any): string {
+export function extractNodeSummaryText(node: any): string {
   if (!node) return "";
   const typeName = node.type?.name;
   if (typeName === "image") {
@@ -121,7 +123,7 @@ function extractNodeSummaryText(node: any): string {
   return normalizeAnchorText(node.textContent || "");
 }
 
-function extractNodeMediaSrc(node: any): string | undefined {
+export function extractNodeMediaSrc(node: any): string | undefined {
   if (!node) return undefined;
   const typeName = node.type?.name;
   if (typeName === "image" || typeName === "youtube") {
@@ -129,6 +131,124 @@ function extractNodeMediaSrc(node: any): string | undefined {
     return src || undefined;
   }
   return undefined;
+}
+
+/**
+ * Extracts all commentable targets from a ProseMirror document without querying the DOM,
+ * so collapsed sections and hidden editors are never misclassified as deleted.
+ */
+export function extractDocCommentTargets(doc: any): PositionedCommentTarget[] {
+  if (!doc) return [];
+  const topBlocks = computeTopLevelBlocks(doc);
+  const targets: PositionedCommentTarget[] = [];
+
+  const pushNode = (pos: number, end: number, node: any) => {
+    const targetType = node.type.name as string;
+    const text = extractNodeSummaryText(node);
+    const src = extractNodeMediaSrc(node);
+
+    if (targetType === "paragraph" && !text && node.childCount === 0) {
+      return;
+    }
+
+    targets.push({ targetType, text, src, pos, end });
+  };
+
+  for (const top of topBlocks) {
+    const typeName = top.node.type.name;
+
+    if (
+      typeName === "bulletList" ||
+      typeName === "orderedList" ||
+      typeName === "taskList" ||
+      typeName === "imageRow"
+    ) {
+      let childOffset = top.pos + 1;
+      for (let j = 0; j < top.node.childCount; j++) {
+        const child = top.node.child(j);
+        pushNode(childOffset, childOffset + child.nodeSize, child);
+        childOffset += child.nodeSize;
+      }
+      continue;
+    }
+
+    pushNode(top.pos, top.end, top.node);
+  }
+
+  return targets;
+}
+
+/**
+ * Maps a target's `[pos, end]` span through a ProseMirror transaction to determine whether
+ * it survived (`alive`), was cleared (`emptied`), or was removed/replaced (`deleted`).
+ */
+export function inspectMappedTargetStatus(
+  transaction: any,
+  oldTarget: PositionedCommentTarget,
+): MappedTargetStatus {
+  const mappedStart = transaction.mapping.mapResult(oldTarget.pos, 1);
+  const mappedEnd = transaction.mapping.mapResult(oldTarget.end, -1);
+  if (
+    (mappedStart.deleted && mappedEnd.deleted) ||
+    mappedStart.pos >= mappedEnd.pos
+  ) {
+    return "deleted";
+  }
+
+  const mappedNode = transaction.doc.nodeAt(mappedStart.pos);
+  if (!mappedNode) return "deleted";
+
+  if (oldTarget.targetType === "image" || oldTarget.targetType === "youtube") {
+    if (
+      mappedNode.type.name !== oldTarget.targetType ||
+      extractNodeMediaSrc(mappedNode) !== oldTarget.src
+    ) {
+      return "deleted";
+    }
+    return "alive";
+  }
+
+  if (
+    !extractNodeSummaryText(mappedNode) &&
+    !extractNodeMediaSrc(mappedNode) &&
+    oldTarget.targetType !== "horizontalRule"
+  ) {
+    return "emptied";
+  }
+
+  return "alive";
+}
+
+/**
+ * Returns `true` when every step in `transaction` is a pure deletion shrinking the doc
+ * and at least one step overlaps `[oldTarget.pos, oldTarget.end]`.
+ */
+export function isPureDeletionInTarget(
+  transaction: any,
+  oldTarget: PositionedCommentTarget,
+): boolean {
+  const steps = transaction?.steps;
+  if (!Array.isArray(steps) || steps.length === 0) return false;
+  if (transaction.doc.content.size >= transaction.before.content.size) {
+    return false;
+  }
+
+  let overlapsTarget = false;
+  for (const step of steps) {
+    if (
+      typeof step.from !== "number" ||
+      typeof step.to !== "number" ||
+      step.to <= step.from ||
+      (step.slice && step.slice.size > 0)
+    ) {
+      return false;
+    }
+    if (step.from < oldTarget.end && step.to > oldTarget.pos) {
+      overlapsTarget = true;
+    }
+  }
+
+  return overlapsTarget;
 }
 
 function collectCommentTargets(editor: Editor): ResolvedTarget[] {

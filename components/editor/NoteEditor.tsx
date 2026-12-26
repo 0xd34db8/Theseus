@@ -9,6 +9,7 @@ import {
 } from "@/types/syllabus";
 import { ApiKeyModal } from "@/components/modals/ApiKeyModal";
 import { buildTopicNote } from "@/lib/syllabusUtils";
+import { pruneDeletedElementComments } from "@/lib/noteComments";
 import { copyImageToClipboard, matchCopiedImageMeta } from "@/lib/assets";
 import { useEditor, EditorContent } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
@@ -32,6 +33,9 @@ import { TableMenu } from "./TableMenu";
 import { BlockHandle } from "./BlockHandle";
 import {
   BlockComments,
+  extractDocCommentTargets,
+  inspectMappedTargetStatus,
+  isPureDeletionInTarget,
   type OpenCommentRequest,
 } from "./BlockComments";
 import { TopicMentionMenu } from "./TopicMentionMenu";
@@ -244,6 +248,69 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       { createIfMissing: true },
     );
   };
+
+  const pruneCommentsForTransaction = (ed: any, transaction: any): boolean => {
+    if (
+      !transaction?.docChanged ||
+      isProgrammaticUpdateRef.current ||
+      isLoadingNoteRef.current ||
+      !activeNoteRef.current ||
+      !selectedTopicRef.current
+    ) {
+      return false;
+    }
+
+    const currentComments = activeNoteRef.current.anchoredComments;
+    if (!Array.isArray(currentComments) || currentComments.length === 0) {
+      return false;
+    }
+
+    const oldTargets = extractDocCommentTargets(transaction.before);
+    const newTargets = extractDocCommentTargets(transaction.doc);
+    const pruned = pruneDeletedElementComments(
+      currentComments,
+      oldTargets,
+      newTargets,
+      (target) => inspectMappedTargetStatus(transaction, target),
+      (target) => isPureDeletionInTarget(transaction, target),
+    );
+
+    if (pruned === currentComments || pruned.length === currentComments.length) {
+      return false;
+    }
+
+    const nextActiveNote = {
+      ...activeNoteRef.current,
+      anchoredComments: pruned,
+    };
+    activeNoteRef.current = nextActiveNote;
+    clearPendingSaveTimer();
+    isDirtyRef.current = false;
+
+    const currentMarkdown = getEditorMarkdown(ed);
+    latestMarkdownRef.current = currentMarkdown;
+    const topic = selectedTopicRef.current;
+    onSaveNote(
+      topic.id,
+      buildTopicNote(
+        {
+          id: topic.id,
+          title: topic.title,
+          note: nextActiveNote,
+        },
+        {
+          content: currentMarkdown,
+          anchoredComments: pruned,
+          subComments: undefined,
+        },
+      ),
+      { createIfMissing: false },
+    );
+    return true;
+  };
+
+  const pruneCommentsForTransactionRef = useRef(pruneCommentsForTransaction);
+  pruneCommentsForTransactionRef.current = pruneCommentsForTransaction;
 
   const handleClose = () => {
     flushSaveRef.current();
@@ -568,7 +635,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         return false;
       },
     },
-    onUpdate: () => {
+    onUpdate: ({ editor: ed, transaction }) => {
       if (
         isProgrammaticUpdateRef.current ||
         isLoadingNoteRef.current ||
@@ -576,7 +643,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       ) {
         return;
       }
-      scheduleDebouncedSave();
+      if (!pruneCommentsForTransactionRef.current(ed, transaction)) {
+        scheduleDebouncedSave();
+      }
     },
   });
 
