@@ -44,6 +44,8 @@ export interface EditorToolbarProps {
   onSlideUp?: () => void;
 }
 
+const DEFAULT_TEXT_FONT_SIZE = 14;
+
 export function EditorToolbar({
   editor,
   compact = false,
@@ -66,9 +68,12 @@ export function EditorToolbar({
     ? "w-px h-3.5 bg-border mx-0.5 shrink-0"
     : "w-px h-4 bg-border mx-1 shrink-0";
 
+  // Force re-render when TipTap selection, marks, focus, or history state changes
+  const [, setToolbarTick] = useState(0);
+
   // Font & Item Size Combobox state
   const [isOpen, setIsOpen] = useState(false);
-  const [inputValue, setInputValue] = useState("16 (normal)");
+  const [inputValue, setInputValue] = useState(String(DEFAULT_TEXT_FONT_SIZE));
   const [popoverCoords, setPopoverCoords] = useState<{
     top: number;
     left: number;
@@ -78,6 +83,7 @@ export function EditorToolbar({
   const popoverRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const isTypingRef = useRef(false);
+  const initialInputValueRef = useRef("");
   const skipNextBlurApplyRef = useRef(false);
 
   const updatePopoverCoords = useCallback(() => {
@@ -136,7 +142,7 @@ export function EditorToolbar({
 
   // Compute active size for text, image, or embed
   const getActiveSize = useCallback(() => {
-    if (!editor) return "16 (normal)";
+    if (!editor || editor.isDestroyed) return String(DEFAULT_TEXT_FONT_SIZE);
 
     // 1. If an image or YouTube embed is selected
     const mediaNode = getSelectedMediaNode();
@@ -147,36 +153,49 @@ export function EditorToolbar({
       return formatMediaSizeLabel(mediaNode.attrs.width, maxW);
     }
 
-    // 2. Custom fontSize mark
-    const customSize = editor.getAttributes("fontSize")?.size;
-    if (customSize) {
-      const parsed = parseInt(String(customSize), 10);
-      if (!isNaN(parsed)) {
-        return parsed === 16 ? "16 (normal)" : String(parsed);
-      }
-    }
-
-    // Also check current selection marks directly
+    // 2. Check storedMarks first (collapsed cursor with newly chosen size), then selection marks
     try {
-      const marks = editor.state.selection.$from.marks();
+      const marks =
+        editor.state.storedMarks ?? editor.state.selection.$from.marks();
       const fontSizeMark = marks.find((m) => m.type.name === "fontSize");
       if (fontSizeMark?.attrs?.size) {
         const parsed = parseInt(String(fontSizeMark.attrs.size), 10);
-        if (!isNaN(parsed)) {
-          return parsed === 16 ? "16 (normal)" : String(parsed);
+        if (!isNaN(parsed) && parsed > 0) {
+          return String(parsed);
         }
       }
     } catch {}
 
-    // 3. Heading levels
-    if (editor.isActive("heading", { level: 1 })) return "32";
-    if (editor.isActive("heading", { level: 2 })) return "24";
-    if (editor.isActive("heading", { level: 3 })) return "20";
-    if (editor.isActive("heading", { level: 4 })) return "18";
-    if (editor.isActive("heading", { level: 5 })) return "16 (normal)";
-    if (editor.isActive("heading", { level: 6 })) return "14";
+    // 3. Custom fontSize mark across range selections
+    const customSize = editor.getAttributes("fontSize")?.size;
+    if (customSize) {
+      const parsed = parseInt(String(customSize), 10);
+      if (!isNaN(parsed) && parsed > 0) {
+        return String(parsed);
+      }
+    }
 
-    // 4. Computed style from selection anchor DOM node
+    // 4. Computed style at ProseMirror selection position (works even when focus is in toolbar input)
+    try {
+      const domAt = editor.view?.domAtPos(editor.state.selection.from);
+      if (domAt?.node) {
+        const el =
+          domAt.node instanceof HTMLElement
+            ? domAt.node
+            : domAt.node.parentElement;
+        if (el && editor.view?.dom?.contains(el)) {
+          const computed = window.getComputedStyle(el).fontSize;
+          if (computed) {
+            const parsed = Math.round(parseFloat(computed));
+            if (!isNaN(parsed) && parsed > 0) {
+              return String(parsed);
+            }
+          }
+        }
+      }
+    } catch {}
+
+    // 5. Fallback to active window selection DOM node
     try {
       const sel = window.getSelection();
       if (sel && sel.anchorNode) {
@@ -189,33 +208,41 @@ export function EditorToolbar({
           if (computed) {
             const parsed = Math.round(parseFloat(computed));
             if (!isNaN(parsed) && parsed > 0) {
-              return parsed === 16 ? "16 (normal)" : String(parsed);
+              return String(parsed);
             }
           }
         }
       }
     } catch {}
 
-    return "16 (normal)";
+    return String(DEFAULT_TEXT_FONT_SIZE);
   }, [editor, getSelectedMediaNode]);
 
-  // Keep input in sync with highlighted text or image
+  // Keep toolbar active states and size combobox in sync with editor state
   useEffect(() => {
     if (!editor) return;
 
-    const updateSize = () => {
-      if (isTypingRef.current) return;
-      setInputValue(getActiveSize());
+    const syncToolbar = () => {
+      setToolbarTick((t) => (t + 1) % 1_000_000);
+      if (!isTypingRef.current) {
+        setInputValue(getActiveSize());
+      }
     };
 
-    updateSize();
+    syncToolbar();
 
-    editor.on("selectionUpdate", updateSize);
-    editor.on("transaction", updateSize);
+    editor.on("selectionUpdate", syncToolbar);
+    editor.on("transaction", syncToolbar);
+    editor.on("update", syncToolbar);
+    editor.on("focus", syncToolbar);
+    editor.on("blur", syncToolbar);
 
     return () => {
-      editor.off("selectionUpdate", updateSize);
-      editor.off("transaction", updateSize);
+      editor.off("selectionUpdate", syncToolbar);
+      editor.off("transaction", syncToolbar);
+      editor.off("update", syncToolbar);
+      editor.off("focus", syncToolbar);
+      editor.off("blur", syncToolbar);
     };
   }, [editor, getActiveSize]);
 
@@ -270,7 +297,7 @@ export function EditorToolbar({
 
   const applySize = (rawVal: string) => {
     if (!editor) return;
-    const clean = rawVal.replace(/\(normal\)/gi, "").trim();
+    const clean = rawVal.replace(/\(normal\)|\(default\)/gi, "").trim();
     const num = parseInt(clean, 10);
 
     const activeMediaType: "image" | "youtube" | null = editor.isActive("image")
@@ -321,24 +348,35 @@ export function EditorToolbar({
       }
     }
 
-    if (!activeMediaType) {
-      if (isNaN(num) || clean.toLowerCase() === "normal" || num === 16) {
-        (editor.chain().focus() as any).unsetFontSize().run();
-      } else {
-        (editor.chain().focus() as any).setFontSize(`${num}px`).run();
-      }
-    }
-
     if (activeMediaType && resolvedMediaDisplay) {
       setInputValue(resolvedMediaDisplay);
-    } else if (isNaN(num) || clean.toLowerCase() === "normal" || num === 16) {
-      setInputValue("16 (normal)");
-    } else {
-      setInputValue(String(num));
+      return;
     }
+
+    const lowered = clean.toLowerCase();
+    if (
+      clean === "" ||
+      lowered === "normal" ||
+      lowered === "default" ||
+      isNaN(num)
+    ) {
+      editor.chain().focus().unsetFontSize().run();
+      setInputValue(String(DEFAULT_TEXT_FONT_SIZE));
+      return;
+    }
+
+    const clamped = Math.max(8, Math.min(120, num));
+    if (clamped === DEFAULT_TEXT_FONT_SIZE && !editor.isActive("heading")) {
+      editor.chain().focus().unsetFontSize().run();
+    } else {
+      editor.chain().focus().setFontSize(`${clamped}px`).run();
+    }
+    setInputValue(String(clamped));
   };
 
   if (!editor) return null;
+
+  const isMediaSelected = Boolean(getSelectedMediaNode());
 
   return (
     <div
@@ -388,6 +426,7 @@ export function EditorToolbar({
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onFocus={(e) => {
+            initialInputValueRef.current = inputValue;
             isTypingRef.current = true;
             e.target.select();
           }}
@@ -397,11 +436,14 @@ export function EditorToolbar({
               skipNextBlurApplyRef.current = false;
               return;
             }
-            applySize(inputValue);
+            if (inputValue.trim() !== initialInputValueRef.current.trim()) {
+              applySize(inputValue);
+            }
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
+              skipNextBlurApplyRef.current = true;
               isTypingRef.current = false;
               applySize(inputValue);
               setIsOpen(false);
@@ -418,7 +460,7 @@ export function EditorToolbar({
               inputRef.current?.blur();
             }
           }}
-          placeholder="16"
+          placeholder={String(DEFAULT_TEXT_FONT_SIZE)}
           style={{
             fieldSizing: "content",
             width: `${Math.max(2, (inputValue || "").length)}ch`,
@@ -460,10 +502,15 @@ export function EditorToolbar({
               className="bg-card border border-border rounded-xl shadow-xl py-1 animate-in fade-in zoom-in-95 duration-100 max-h-56 overflow-y-auto font-manrope text-xs"
             >
               {FONT_SIZE_OPTIONS.map((opt) => {
-                const cleanInput = inputValue.replace(/\(normal\)/gi, "").trim();
-                const active =
-                  cleanInput === opt.value ||
-                  (opt.value === "16" && cleanInput === "16");
+                const cleanInput = inputValue
+                  .replace(/\(normal\)|\(default\)/gi, "")
+                  .trim();
+                const active = cleanInput === opt.value;
+                const displayLabel = isMediaSelected
+                  ? opt.label
+                  : opt.value === String(DEFAULT_TEXT_FONT_SIZE)
+                    ? `${opt.value} (default)`
+                    : opt.value;
                 return (
                   <button
                     key={opt.value}
@@ -473,6 +520,8 @@ export function EditorToolbar({
                       e.stopPropagation();
                     }}
                     onClick={() => {
+                      skipNextBlurApplyRef.current = true;
+                      isTypingRef.current = false;
                       setIsOpen(false);
                       applySize(opt.value);
                     }}
@@ -482,7 +531,7 @@ export function EditorToolbar({
                         : "text-foreground"
                     }`}
                   >
-                    <span>{opt.label}</span>
+                    <span>{displayLabel}</span>
                     {active && <Check className="w-3 h-3 text-accent shrink-0" />}
                   </button>
                 );

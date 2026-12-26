@@ -697,12 +697,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             const clickedInsideEditor = editor.view?.dom?.contains(
               e.target as Node,
             );
-            if (!clickedInsideEditor) {
-              const editorRect = editor.view?.dom?.getBoundingClientRect();
-              if (editorRect && e.clientY > editorRect.bottom) {
-                editor.commands.focus("end");
-                return;
-              }
+            if (clickedInsideEditor) {
+              return;
+            }
+            const editorRect = editor.view?.dom?.getBoundingClientRect();
+            if (editorRect && e.clientY > editorRect.bottom) {
+              editor.commands.focus("end");
+              return;
             }
             if (!editor.isFocused) {
               editor.commands.focus();

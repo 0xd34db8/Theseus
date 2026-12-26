@@ -7,6 +7,7 @@ import {
   NodeViewContent,
   type NodeViewProps,
 } from "@tiptap/react";
+import { TextSelection } from "@tiptap/pm/state";
 import {
   Copy,
   Check,
@@ -724,7 +725,10 @@ export function CodeBlockComponent({
       className="theseus-code-block-wrapper relative my-5 rounded-xl border border-code-border bg-code-bg text-code-fg overflow-hidden group font-sans"
     >
       {/* Code Block Header Toolbar */}
-      <div className="flex items-center justify-between px-3.5 py-1.5 bg-code-header border-b border-code-border text-xs select-none">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex items-center justify-between px-3.5 py-1.5 bg-code-header border-b border-code-border text-xs select-none"
+      >
         <div className="flex items-center gap-2">
           <span className="font-mono text-[11px] font-semibold tracking-wider text-foreground-subtle uppercase px-2 py-0.5 rounded bg-code-badge-bg border border-code-border">
             {badgeLabel}
@@ -742,6 +746,35 @@ export function CodeBlockComponent({
       {/* Code Editor Surface */}
       <pre
         spellCheck={false}
+        onMouseDown={(e) => {
+          if (
+            e.target !== e.currentTarget ||
+            !editor ||
+            editor.isDestroyed ||
+            !editor.isEditable
+          ) {
+            return;
+          }
+          const pos = typeof getPos === "function" ? getPos() : undefined;
+          if (typeof pos !== "number") return;
+          const blockStart = pos + 1;
+          const blockEnd = pos + node.nodeSize - 1;
+          const coords = editor.view.posAtCoords({
+            left: e.clientX,
+            top: e.clientY,
+          });
+          const targetPos =
+            coords && coords.pos >= blockStart && coords.pos <= blockEnd
+              ? coords.pos
+              : blockEnd;
+          e.preventDefault();
+          editor.view.dispatch(
+            editor.state.tr.setSelection(
+              TextSelection.create(editor.state.doc, targetPos),
+            ),
+          );
+          editor.view.focus();
+        }}
         className="p-4 overflow-x-auto text-xs sm:text-sm font-mono leading-relaxed selection:bg-accent/25"
       >
         <NodeViewContent
