@@ -47,8 +47,9 @@ export const TOPIC_STATUS_META: Record<TopicStatus, TopicStatusMeta> = {
   untouched: {
     value: "untouched",
     label: "Untouched",
-    pillClassName: "bg-subtle border-border text-foreground-subtle",
-    optionClassName: "hover:bg-subtle text-foreground-subtle",
+    pillClassName:
+      "bg-status-untouched-bg border-status-untouched-border text-status-untouched-fg",
+    optionClassName: "hover:bg-status-untouched-bg text-status-untouched-fg",
   },
   out_of_scope: {
     value: "out_of_scope",

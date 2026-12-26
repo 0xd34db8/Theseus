@@ -17,6 +17,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import {
+  TOPIC_STATUS_META,
   isDescendantOf,
   moveItemInTree,
   moveItemByOffset,
@@ -214,19 +215,10 @@ export const SyllabusTree: React.FC<SyllabusTreeProps> = ({
   // Status pill styling resolver when selected vs unselected
   const getTopicPillStyles = (status: TopicStatus, isSelected: boolean) => {
     if (isSelected) {
-      switch (status) {
-        case "done":
-          return "bg-status-done-bg text-status-done-fg border border-status-done-border font-medium px-2.5 py-0.5 rounded-full shadow-2xs";
-        case "partial":
-          return "bg-status-partial-bg text-status-partial-fg border border-status-partial-border font-medium px-2.5 py-0.5 rounded-full shadow-2xs";
-        case "barely":
-          return "bg-status-barely-bg text-status-barely-fg border border-status-barely-border font-medium px-2.5 py-0.5 rounded-full shadow-2xs";
-        case "out_of_scope":
-          return "bg-status-oos-bg text-status-oos-fg border border-status-oos-border font-medium px-2.5 py-0.5 rounded-full line-through decoration-status-oos-fg/60";
-        case "untouched":
-        default:
-          return "bg-status-untouched-bg text-status-untouched-fg border border-status-untouched-border font-medium px-2.5 py-0.5 rounded-full shadow-2xs";
-      }
+      const meta = TOPIC_STATUS_META[status] ?? TOPIC_STATUS_META.untouched;
+      return status === "out_of_scope"
+        ? `${meta.pillClassName} border font-medium px-2.5 py-0.5 rounded-full line-through decoration-status-oos-fg/60`
+        : `${meta.pillClassName} border font-medium px-2.5 py-0.5 rounded-full shadow-2xs`;
     }
 
     switch (status) {
@@ -240,7 +232,7 @@ export const SyllabusTree: React.FC<SyllabusTreeProps> = ({
         return "text-status-oos-fg line-through decoration-status-oos-fg/60 opacity-80 hover:bg-status-oos-bg rounded-sm px-1.5 py-0.5";
       case "untouched":
       default:
-        return "text-foreground hover:bg-subtle rounded-sm px-1.5 py-0.5";
+        return "text-status-untouched-fg hover:bg-status-untouched-bg rounded-sm px-1.5 py-0.5";
     }
   };
 

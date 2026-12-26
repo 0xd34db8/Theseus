@@ -64,7 +64,7 @@ export const TopicStatusMenu: React.FC<TopicStatusMenuProps> = ({
       >
         <span className="hidden sm:inline">{currentMeta.label}</span>
         <ChevronDown
-          className={`w-4 h-4 sm:w-3 sm:h-3 max-sm:text-foreground-subtle sm:text-current opacity-100 sm:opacity-60 shrink-0 transition-transform duration-150 ${
+          className={`w-4 h-4 sm:w-3 sm:h-3 text-current opacity-80 sm:opacity-60 shrink-0 transition-transform duration-150 ${
             isOpen ? "rotate-180" : ""
           }`}
         />
