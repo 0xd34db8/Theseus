@@ -141,16 +141,16 @@ export const AiNotesMenu: React.FC<AiNotesMenuProps> = ({
         ref={triggerRef}
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="w-8 h-8 flex items-center justify-center rounded-full bg-green-600 text-white hover:bg-green-700 transition-colors cursor-pointer shrink-0 outline-hidden"
+        className="w-8 h-8 flex items-center justify-center rounded-full bg-ai-bg text-ai-fg hover:bg-ai-hover transition-colors cursor-pointer shrink-0 outline-hidden"
         title="AI Notes"
         aria-label="AI Notes"
         aria-expanded={isOpen}
         aria-haspopup="menu"
       >
         {isAiGenerating ? (
-          <Loader2 className="w-4 h-4 animate-spin text-white" />
+          <Loader2 className="w-4 h-4 animate-spin text-ai-fg" />
         ) : hasCopiedNotePrompt ? (
-          <Check className="w-4 h-4 text-white" />
+          <Check className="w-4 h-4 text-ai-fg" />
         ) : (
           <AiNotesIcon className="w-[22px] h-[22px]" />
         )}

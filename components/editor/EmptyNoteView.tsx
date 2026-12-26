@@ -137,7 +137,7 @@ export const EmptyNoteView: React.FC<EmptyNoteViewProps> = ({
             </button>
 
             {/* Two-in-one button: Generate with AI + Copy Prompt */}
-            <div className="inline-flex items-center rounded-full bg-green-600 text-white shadow-xs transition-all overflow-hidden text-xs font-medium">
+            <div className="inline-flex items-center rounded-full bg-ai-bg text-ai-fg shadow-xs transition-all overflow-hidden text-xs font-medium">
               <button
                 type="button"
                 onClick={onAiGenerateNotes}
@@ -166,9 +166,9 @@ export const EmptyNoteView: React.FC<EmptyNoteViewProps> = ({
                 }
               >
                 {hasCopiedNotePrompt ? (
-                  <Check className="w-3.5 h-3.5 text-white" />
+                  <Check className="w-3.5 h-3.5 text-ai-fg" />
                 ) : (
-                  <Copy className="w-3.5 h-3.5 text-white" />
+                  <Copy className="w-3.5 h-3.5 text-ai-fg" />
                 )}
               </button>
             </div>

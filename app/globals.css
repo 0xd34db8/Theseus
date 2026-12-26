@@ -58,6 +58,10 @@
   --color-code-border: var(--code-border);
   --color-code-badge-bg: var(--code-badge-bg);
 
+  --color-ai-bg: var(--ai-bg);
+  --color-ai-hover: var(--ai-hover);
+  --color-ai-fg: var(--ai-fg);
+
   --color-theseus-bg: var(--background);
   --color-theseus-card: var(--card);
   --color-theseus-border: var(--border);
@@ -116,6 +120,9 @@
   --accent: #0066FF;
   --accent-subtle: rgba(0, 102, 255, 0.08);
   --accent-border: rgba(0, 102, 255, 0.25);
+  --ai-bg: #16A34A;
+  --ai-hover: #15803D;
+  --ai-fg: #FFFFFF;
   --status-done-bg: rgba(0, 102, 255, 0.12);
   --status-done-fg: #0066FF;
   --status-done-border: rgba(0, 102, 255, 0.35);
@@ -168,6 +175,9 @@
   --accent: #3B82F6;
   --accent-subtle: rgba(59, 130, 246, 0.15);
   --accent-border: rgba(59, 130, 246, 0.35);
+  --ai-bg: #16A34A;
+  --ai-hover: #15803D;
+  --ai-fg: #FFFFFF;
   --status-done-bg: rgba(59, 130, 246, 0.18);
   --status-done-fg: #60A5FA;
   --status-done-border: rgba(59, 130, 246, 0.4);
@@ -219,6 +229,9 @@
   --accent: #D97706;
   --accent-subtle: rgba(217, 119, 6, 0.12);
   --accent-border: rgba(217, 119, 6, 0.3);
+  --ai-bg: #16A34A;
+  --ai-hover: #15803D;
+  --ai-fg: #FFFFFF;
   --status-done-bg: rgba(217, 119, 6, 0.15);
   --status-done-fg: #B45309;
   --status-done-border: rgba(217, 119, 6, 0.35);
@@ -270,6 +283,9 @@
   --accent: #88C0D0;
   --accent-subtle: rgba(136, 192, 208, 0.15);
   --accent-border: rgba(136, 192, 208, 0.35);
+  --ai-bg: #16A34A;
+  --ai-hover: #15803D;
+  --ai-fg: #FFFFFF;
   --status-done-bg: rgba(136, 192, 208, 0.2);
   --status-done-fg: #88C0D0;
   --status-done-border: rgba(136, 192, 208, 0.4);
@@ -321,6 +337,9 @@
   --accent: #6366F1;
   --accent-subtle: rgba(99, 102, 241, 0.18);
   --accent-border: rgba(99, 102, 241, 0.4);
+  --ai-bg: #16A34A;
+  --ai-hover: #15803D;
+  --ai-fg: #FFFFFF;
   --status-done-bg: rgba(99, 102, 241, 0.2);
   --status-done-fg: #818CF8;
   --status-done-border: rgba(99, 102, 241, 0.45);
@@ -372,6 +391,9 @@
   --accent: #10B981;
   --accent-subtle: rgba(16, 185, 129, 0.18);
   --accent-border: rgba(16, 185, 129, 0.4);
+  --ai-bg: #16A34A;
+  --ai-hover: #15803D;
+  --ai-fg: #FFFFFF;
   --status-done-bg: rgba(16, 185, 129, 0.2);
   --status-done-fg: #34D399;
   --status-done-border: rgba(16, 185, 129, 0.45);
