@@ -5,6 +5,8 @@ import { TopBar } from "@/components/editor/TopBar";
 import { SyllabusTree } from "@/components/editor/SyllabusTree";
 import { NoteEditor } from "@/components/editor/NoteEditor";
 import { EditorFooter } from "@/components/editor/EditorFooter";
+import { SettingsSidebar } from "@/components/editor/SettingsSidebar";
+import { FindReplacePanel } from "@/components/editor/FindReplacePanel";
 import { SyllabusAssetProvider } from "@/components/editor/SyllabusAssetContext";
 import { ApiKeyModal } from "@/components/modals/ApiKeyModal";
 import { Toast } from "@/components/ui/Toast";
@@ -63,6 +65,7 @@ export default function EditPage() {
 
   const activeEditorFlushRef = useRef<(() => void) | null>(null);
   const [editorSearchQuery, setEditorSearchQuery] = useState<string>("");
+  const [findReplaceQuery, setFindReplaceQuery] = useState<string>("");
   const [searchMatchInfo, setSearchMatchInfo] = useState<{
     current: number;
     total: number;
@@ -70,9 +73,25 @@ export default function EditPage() {
   const searchActionsRef = useRef<{
     findNext: () => void;
     findPrev: () => void;
+    setCaseSensitive: (caseSensitive: boolean) => void;
+    replaceCurrent: (replacement: string, bypassReadingMode?: boolean) => void;
+    replaceAll: (replacement: string, bypassReadingMode?: boolean) => void;
   } | null>(null);
+  const aiActionsRef = useRef<{
+    generate: () => void;
+    copyPrompt: () => void;
+  } | null>(null);
+  const [aiUiState, setAiUiState] = useState<{
+    isGenerating: boolean;
+    hasCopiedPrompt: boolean;
+  }>({ isGenerating: false, hasCopiedPrompt: false });
   const [apiKey, setApiKey] = useState<string>("");
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState<boolean>(false);
+  const [isReadingMode, setIsReadingMode] = useState<boolean>(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [isFindReplaceOpen, setIsFindReplaceOpen] = useState<boolean>(false);
+  const [isSearchCaseSensitive, setIsSearchCaseSensitive] =
+    useState<boolean>(false);
   const [mobileTab, setMobileTab] = useState<"tree" | "editor">("tree");
   const [activePanel, setActivePanel] = useState<"tree" | "editor">("tree");
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -81,6 +100,29 @@ export default function EditPage() {
     message: string;
     variant: "error" | "success";
   } | null>(null);
+
+  const handleAiStateChange = useCallback(
+    (next: { isGenerating: boolean; hasCopiedPrompt: boolean }) => {
+      setAiUiState((prev) =>
+        prev.isGenerating === next.isGenerating &&
+        prev.hasCopiedPrompt === next.hasCopiedPrompt
+          ? prev
+          : next,
+      );
+    },
+    [],
+  );
+
+  const handleRegisterAiActions = useCallback(
+    (actions: { generate: () => void; copyPrompt: () => void } | null) => {
+      aiActionsRef.current = actions;
+    },
+    [],
+  );
+
+  const handleToggleReadingMode = useCallback(() => {
+    setIsReadingMode((prev) => !prev);
+  }, []);
 
   const cacheNote = useCallback((topicId: string, note: TopicNote) => {
     const cache = noteCacheRef.current;
@@ -679,14 +721,19 @@ export default function EditPage() {
           searchQuery={editorSearchQuery}
           onSearchChange={setEditorSearchQuery}
           searchPlaceholder="Search in note..."
-          searchMatchInfo={searchMatchInfo}
+          searchMatchInfo={isFindReplaceOpen ? null : searchMatchInfo}
           onFindNext={() => searchActionsRef.current?.findNext()}
           onFindPrev={() => searchActionsRef.current?.findPrev()}
           onExport={() => {
             void handleExport(true);
           }}
-          onApiKeyClick={() => setIsApiKeyModalOpen(true)}
-          apiKeyConfigured={Boolean(apiKey)}
+          aiTopicId={selectedTopic?.id}
+          showAiNotes={Boolean(selectedTopic && !isReadingMode)}
+          isAiGenerating={aiUiState.isGenerating}
+          hasCopiedNotePrompt={aiUiState.hasCopiedPrompt}
+          onAiGenerateNotes={() => aiActionsRef.current?.generate()}
+          onCopyNotePrompt={() => aiActionsRef.current?.copyPrompt()}
+          onSettingsClick={() => setIsSettingsOpen(true)}
           onHomeClick={() => activeEditorFlushRef.current?.()}
         />
 
@@ -854,8 +901,10 @@ export default function EditPage() {
               onRenameTopic={handleRenameTopic}
               onBackToTree={() => setMobileTab("tree")}
               isActive={activePanel === "editor"}
-              searchQuery={editorSearchQuery}
-              onSearchChange={setEditorSearchQuery}
+              searchQuery={isFindReplaceOpen ? findReplaceQuery : editorSearchQuery}
+              onSearchChange={
+                isFindReplaceOpen ? setFindReplaceQuery : setEditorSearchQuery
+              }
               onSearchMatchChange={setSearchMatchInfo}
               onRegisterSearchActions={(actions) => {
                 searchActionsRef.current = actions;
@@ -869,6 +918,10 @@ export default function EditPage() {
                 setSelectedTopicId(topicId);
                 setMobileTab("editor");
               }}
+              isReadingMode={isReadingMode}
+              onToggleReadingMode={handleToggleReadingMode}
+              onRegisterAiActions={handleRegisterAiActions}
+              onAiStateChange={handleAiStateChange}
             />
           </div>
         </div>
@@ -889,6 +942,60 @@ export default function EditPage() {
             setActivePanel(tab);
           }}
           onSaveNote={handleSaveNote}
+        />
+
+        {/* Settings Sidebar */}
+        <SettingsSidebar
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          syllabusId={syllabus.id}
+          syllabusItems={syllabus.items}
+          getCachedNotes={() => noteCacheRef.current}
+          onFlushActiveEditor={() => activeEditorFlushRef.current?.()}
+          onSelectGlobalResult={(topicId, query) => {
+            activeEditorFlushRef.current?.();
+            setSelectedTopicId(topicId);
+            setMobileTab("editor");
+            setActivePanel("editor");
+            setEditorSearchQuery(query);
+            setIsSettingsOpen(false);
+          }}
+          onOpenFindReplace={() => setIsFindReplaceOpen(true)}
+          canFindReplace={Boolean(selectedTopic?.hasNote)}
+          onOpenApiKey={() => setIsApiKeyModalOpen(true)}
+          apiKeyConfigured={Boolean(apiKey)}
+        />
+
+        {/* Find & Replace Panel */}
+        <FindReplacePanel
+          isOpen={isFindReplaceOpen}
+          onClose={() => {
+            setIsFindReplaceOpen(false);
+            setIsSearchCaseSensitive(false);
+            searchActionsRef.current?.setCaseSensitive(false);
+          }}
+          findQuery={findReplaceQuery}
+          onFindQueryChange={setFindReplaceQuery}
+          searchMatchInfo={searchMatchInfo}
+          onFindNext={() => searchActionsRef.current?.findNext()}
+          onFindPrev={() => searchActionsRef.current?.findPrev()}
+          caseSensitive={isSearchCaseSensitive}
+          onToggleCaseSensitive={() => {
+            const next = !isSearchCaseSensitive;
+            setIsSearchCaseSensitive(next);
+            searchActionsRef.current?.setCaseSensitive(next);
+          }}
+          onReplaceCurrent={(replacement, bypassReadingMode) =>
+            searchActionsRef.current?.replaceCurrent(
+              replacement,
+              bypassReadingMode,
+            )
+          }
+          onReplaceAll={(replacement, bypassReadingMode) =>
+            searchActionsRef.current?.replaceAll(replacement, bypassReadingMode)
+          }
+          isReadingMode={isReadingMode}
+          hasNote={Boolean(selectedTopic?.hasNote)}
         />
 
         {/* API Key Modal */}

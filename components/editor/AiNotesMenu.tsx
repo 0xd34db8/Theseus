@@ -141,7 +141,7 @@ export const AiNotesMenu: React.FC<AiNotesMenuProps> = ({
         ref={triggerRef}
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="w-8 h-8 flex items-center justify-center rounded-full bg-ai-bg text-ai-fg hover:bg-ai-hover transition-colors cursor-pointer shrink-0 outline-hidden"
+        className="w-[30px] h-[30px] flex items-center justify-center rounded-full bg-ai-bg text-ai-fg hover:bg-ai-hover transition-colors cursor-pointer shrink-0 outline-hidden"
         title="AI Notes"
         aria-label="AI Notes"
         aria-expanded={isOpen}
@@ -152,7 +152,7 @@ export const AiNotesMenu: React.FC<AiNotesMenuProps> = ({
         ) : hasCopiedNotePrompt ? (
           <Check className="w-4 h-4 text-ai-fg" />
         ) : (
-          <AiNotesIcon className="w-[22px] h-[22px]" />
+          <AiNotesIcon className="w-[21px] h-[21px]" />
         )}
       </button>
 

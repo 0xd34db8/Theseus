@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { SyllabusItem, TopicStatus } from "@/types/syllabus";
 import { TopicStatusMenu } from "./TopicStatusMenu";
-import { AiNotesMenu } from "./AiNotesMenu";
 
 export interface NoteEditorHeaderProps {
   selectedTopic: SyllabusItem;
@@ -36,11 +35,7 @@ export interface NoteEditorHeaderProps {
   editor: Editor | null;
   onCloseFullscreenSearch: () => void;
   isReadingMode: boolean;
-  isAiGenerating: boolean;
-  hasCopiedNotePrompt: boolean;
-  onAiGenerateNotes: () => void;
-  onCopyNotePrompt: () => void;
-  onToggleReadingMode: () => void;
+  onToggleReadingMode?: () => void;
   onToggleFullscreen: () => void;
   onClose: () => void;
   onBackToTree?: () => void;
@@ -69,10 +64,6 @@ export const NoteEditorHeader: React.FC<NoteEditorHeaderProps> = ({
   editor,
   onCloseFullscreenSearch,
   isReadingMode,
-  isAiGenerating,
-  hasCopiedNotePrompt,
-  onAiGenerateNotes,
-  onCopyNotePrompt,
   onToggleReadingMode,
   onToggleFullscreen,
   onClose,
@@ -230,31 +221,23 @@ export const NoteEditorHeader: React.FC<NoteEditorHeaderProps> = ({
         </div>
       )}
 
-      {/* AI Notes Menu Button: Hidden in Reading Mode */}
-      {!isReadingMode && (
-        <AiNotesMenu
-          topicId={selectedTopic.id}
-          isAiGenerating={isAiGenerating}
-          hasCopiedNotePrompt={hasCopiedNotePrompt}
-          onAiGenerateNotes={onAiGenerateNotes}
-          onCopyNotePrompt={onCopyNotePrompt}
-        />
+      {/* Reading Mode Toggle Button (available in fullscreen too) */}
+      {onToggleReadingMode && (
+        <button
+          type="button"
+          onClick={onToggleReadingMode}
+          aria-pressed={isReadingMode}
+          className={`w-7 h-7 flex items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 ${
+            isReadingMode
+              ? "bg-primary text-primary-foreground hover:bg-primary-hover"
+              : "text-muted-foreground hover:text-foreground hover:bg-subtle"
+          }`}
+          title={isReadingMode ? "Exit reading mode" : "Reading mode"}
+          aria-label={isReadingMode ? "Exit reading mode" : "Reading mode"}
+        >
+          <BookOpen className="w-4 h-4" />
+        </button>
       )}
-
-      {/* Reading Mode Toggle Button */}
-      <button
-        type="button"
-        onClick={onToggleReadingMode}
-        className={`w-7 h-7 flex items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 ${
-          isReadingMode
-            ? "bg-accent/20 text-accent hover:bg-accent/30"
-            : "text-muted-foreground hover:text-foreground hover:bg-subtle"
-        }`}
-        title={isReadingMode ? "Exit reading mode" : "Reading mode"}
-        aria-label={isReadingMode ? "Exit reading mode" : "Reading mode"}
-      >
-        <BookOpen className="w-4 h-4" />
-      </button>
 
       {/* Fullscreen Toggle Button */}
       <button

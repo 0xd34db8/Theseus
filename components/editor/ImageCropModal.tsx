@@ -344,7 +344,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
                   onClick={() => setPresetRatio(preset.value)}
                   className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
                     active
-                      ? "bg-accent text-accent-foreground font-semibold shadow-2xs"
+                      ? "bg-primary text-primary-foreground font-semibold"
                       : "text-muted-foreground hover:text-foreground hover:bg-subtle"
                   }`}
                 >
@@ -376,7 +376,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
             <button
               type="button"
               onClick={handleApply}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-accent-foreground font-semibold text-xs transition-colors hover:opacity-90 shadow-2xs cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary-hover font-semibold text-xs transition-colors cursor-pointer"
               title="Apply Crop (Enter)"
             >
               <Check className="w-4 h-4" />

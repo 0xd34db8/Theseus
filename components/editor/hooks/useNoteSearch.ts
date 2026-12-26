@@ -13,6 +13,9 @@ export interface UseNoteSearchParams {
   onRegisterSearchActions?: (actions: {
     findNext: () => void;
     findPrev: () => void;
+    setCaseSensitive: (caseSensitive: boolean) => void;
+    replaceCurrent: (replacement: string, bypassReadingMode?: boolean) => void;
+    replaceAll: (replacement: string, bypassReadingMode?: boolean) => void;
   }) => void;
 }
 
@@ -84,7 +87,7 @@ export function useNoteSearch({
     onSearchMatchChange,
   ]);
 
-  // Register search actions for next/previous match navigation
+  // Register search and replace actions
   useEffect(() => {
     if (!editor || !onRegisterSearchActions) return;
     onRegisterSearchActions({
@@ -96,6 +99,21 @@ export function useNoteSearch({
       findPrev: () => {
         if (!editor.isDestroyed) {
           editor.commands.prevSearchMatch();
+        }
+      },
+      setCaseSensitive: (caseSensitive: boolean) => {
+        if (!editor.isDestroyed) {
+          editor.commands.setSearchCaseSensitive(caseSensitive);
+        }
+      },
+      replaceCurrent: (replacement: string, bypassReadingMode?: boolean) => {
+        if (!editor.isDestroyed && (editor.isEditable || bypassReadingMode)) {
+          editor.commands.replaceCurrentMatch(replacement);
+        }
+      },
+      replaceAll: (replacement: string, bypassReadingMode?: boolean) => {
+        if (!editor.isDestroyed && (editor.isEditable || bypassReadingMode)) {
+          editor.commands.replaceAllMatches(replacement);
         }
       },
     });

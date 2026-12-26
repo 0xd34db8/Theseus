@@ -82,10 +82,22 @@ interface NoteEditorProps {
   onRegisterSearchActions?: (actions: {
     findNext: () => void;
     findPrev: () => void;
+    setCaseSensitive: (caseSensitive: boolean) => void;
+    replaceCurrent: (replacement: string, bypassReadingMode?: boolean) => void;
+    replaceAll: (replacement: string, bypassReadingMode?: boolean) => void;
   }) => void;
   onRegisterFlush?: (flush: () => void) => void;
   syllabusItems?: SyllabusItem[];
   onSelectTopicById?: (topicId: string) => void;
+  isReadingMode?: boolean;
+  onToggleReadingMode?: () => void;
+  onRegisterAiActions?: (
+    actions: { generate: () => void; copyPrompt: () => void } | null,
+  ) => void;
+  onAiStateChange?: (state: {
+    isGenerating: boolean;
+    hasCopiedPrompt: boolean;
+  }) => void;
 }
 
 function handleSelectedImageClipboard(
@@ -138,6 +150,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   onRegisterFlush,
   syllabusItems,
   onSelectTopicById,
+  isReadingMode = false,
+  onToggleReadingMode,
+  onRegisterAiActions,
+  onAiStateChange,
 }) => {
   // Topic Inline Renaming
   const [isEditingTitle, setIsEditingTitle] = useState<boolean>(false);
@@ -147,7 +163,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   // Notion-style Image URL Embed Pill
   const [pendingEmbedUrl, setPendingEmbedUrl] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [isReadingMode, setIsReadingMode] = useState<boolean>(false);
   const [isRibbonCollapsed, setIsRibbonCollapsed] = useState<boolean>(false);
   const [isFullscreenSearchOpen, setIsFullscreenSearchOpen] =
     useState<boolean>(false);
@@ -171,10 +186,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }
       return next;
     });
-  };
-
-  const toggleReadingMode = () => {
-    setIsReadingMode((prev) => !prev);
   };
 
   const syllabusIdRef = useRef(syllabusId);
@@ -222,6 +233,40 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     clearPendingSaveTimer,
     handleImmediateSave,
   });
+
+  const handleAiGenerateNotesRef = useRef(handleAiGenerateNotes);
+  handleAiGenerateNotesRef.current = handleAiGenerateNotes;
+  const handleCopyNotePromptRef = useRef(handleCopyNotePrompt);
+  handleCopyNotePromptRef.current = handleCopyNotePrompt;
+
+  useEffect(() => {
+    if (!onRegisterAiActions) return;
+    onRegisterAiActions({
+      generate: () => {
+        void handleAiGenerateNotesRef.current();
+      },
+      copyPrompt: () => {
+        void handleCopyNotePromptRef.current();
+      },
+    });
+    return () => {
+      onRegisterAiActions(null);
+    };
+  }, [onRegisterAiActions]);
+
+  useEffect(() => {
+    onAiStateChange?.({
+      isGenerating: isAiGenerating,
+      hasCopiedPrompt: hasCopiedNotePrompt,
+    });
+  }, [isAiGenerating, hasCopiedNotePrompt, onAiStateChange]);
+
+  useEffect(() => {
+    if (!onAiStateChange) return;
+    return () => {
+      onAiStateChange({ isGenerating: false, hasCopiedPrompt: false });
+    };
+  }, [onAiStateChange]);
 
   const handleSaveAnchoredComments = (nextComments: AnchoredComment[]) => {
     const topic = selectedTopicRef.current;
@@ -316,7 +361,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     flushSaveRef.current();
     setIsFullscreen(false);
     setIsFullscreenSearchOpen(false);
-    setIsReadingMode(false);
     onClose();
   };
 
@@ -896,11 +940,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         editor={editor}
         onCloseFullscreenSearch={() => setIsFullscreenSearchOpen(false)}
         isReadingMode={isReadingMode}
-        isAiGenerating={isAiGenerating}
-        hasCopiedNotePrompt={hasCopiedNotePrompt}
-        onAiGenerateNotes={handleAiGenerateNotes}
-        onCopyNotePrompt={handleCopyNotePrompt}
-        onToggleReadingMode={toggleReadingMode}
+        onToggleReadingMode={onToggleReadingMode}
         onToggleFullscreen={toggleFullscreen}
         onClose={handleClose}
         onBackToTree={onBackToTree}

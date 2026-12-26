@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { SyllabusData } from "@/types/syllabus";
 import { calculateSyllabusStats } from "@/lib/syllabusUtils";
-import { Clock, Trash2, Check, X } from "lucide-react";
+import { Clock, Trash2 } from "lucide-react";
+import { ConfirmActionButtons } from "@/components/ui/ConfirmActionButtons";
 
 interface RecentFileCardProps {
   file: SyllabusData;
@@ -85,36 +86,18 @@ export const RecentFileCard: React.FC<RecentFileCardProps> = ({
         {isConfirming ? (
           <div
             ref={confirmContainerRef}
-            className="flex items-center gap-1 animate-in fade-in zoom-in-95 duration-150"
+            className="animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Tick (Confirm removal) */}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete(e, file.id);
-              }}
-              className="p-1.5 rounded-full hover:bg-emerald-500/10 text-emerald-500 hover:text-emerald-600 transition-all cursor-pointer"
-              title="Confirm remove"
-              aria-label={`Confirm remove ${file.fileName}`}
-            >
-              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-            </button>
-
-            {/* Cross (Cancel) */}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsConfirming(false);
-              }}
-              className="p-1.5 rounded-full hover:bg-subtle text-muted-foreground hover:text-foreground transition-all cursor-pointer"
-              title="Cancel"
-              aria-label="Cancel"
-            >
-              <X className="w-3.5 h-3.5 stroke-[2.5]" />
-            </button>
+            <ConfirmActionButtons
+              onConfirm={(e) => onDelete(e, file.id)}
+              onCancel={() => setIsConfirming(false)}
+              confirmTitle="Confirm remove"
+              confirmAriaLabel={`Confirm remove ${file.fileName}`}
+              cancelTitle="Cancel"
+              cancelAriaLabel="Cancel"
+              stopPropagation
+            />
           </div>
         ) : (
           <button

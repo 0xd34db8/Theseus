@@ -2,8 +2,15 @@
 
 import React, { useState } from "react";
 import { AppHeader } from "@/components/layout/AppHeader";
-import { ThemeToggle } from "@/components/ui/ThemeToggle";
-import { Search, Download, Key, X, ChevronUp, ChevronDown } from "lucide-react";
+import { AiNotesMenu } from "./AiNotesMenu";
+import {
+  Search,
+  Download,
+  Settings,
+  X,
+  ChevronUp,
+  ChevronDown,
+} from "lucide-react";
 
 interface TopBarProps {
   fileName: string;
@@ -15,8 +22,13 @@ interface TopBarProps {
   onFindNext?: () => void;
   onFindPrev?: () => void;
   onExport?: () => void;
-  onApiKeyClick?: () => void;
-  apiKeyConfigured?: boolean;
+  aiTopicId?: string;
+  showAiNotes?: boolean;
+  isAiGenerating?: boolean;
+  hasCopiedNotePrompt?: boolean;
+  onAiGenerateNotes?: () => void;
+  onCopyNotePrompt?: () => void;
+  onSettingsClick?: () => void;
   onHomeClick?: () => void;
 }
 
@@ -30,8 +42,13 @@ export const TopBar: React.FC<TopBarProps> = ({
   onFindNext,
   onFindPrev,
   onExport,
-  onApiKeyClick,
-  apiKeyConfigured,
+  aiTopicId,
+  showAiNotes = false,
+  isAiGenerating = false,
+  hasCopiedNotePrompt = false,
+  onAiGenerateNotes,
+  onCopyNotePrompt,
+  onSettingsClick,
   onHomeClick,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
@@ -230,38 +247,40 @@ export const TopBar: React.FC<TopBarProps> = ({
         )}
       </div>
 
-      {/* Theme Toggle */}
-      <ThemeToggle />
+      {/* AI Notes Menu (swapped into TopBar) */}
+      {showAiNotes && aiTopicId && onAiGenerateNotes && onCopyNotePrompt && (
+        <AiNotesMenu
+          topicId={aiTopicId}
+          isAiGenerating={isAiGenerating}
+          hasCopiedNotePrompt={hasCopiedNotePrompt}
+          onAiGenerateNotes={onAiGenerateNotes}
+          onCopyNotePrompt={onCopyNotePrompt}
+        />
+      )}
 
-      {/* API Key button */}
-      {onApiKeyClick && (
+      {/* Settings button (replaces API Key button) */}
+      {onSettingsClick && (
         <button
           type="button"
-          onClick={onApiKeyClick}
-          title="Configure API Key"
-          className={`flex items-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-full border text-xs font-normal transition-all cursor-pointer font-manrope ${
-            apiKeyConfigured
-              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/20"
-              : "bg-card border-border text-foreground-subtle hover:border-border shadow-2xs hover:bg-subtle"
-          }`}
+          onClick={onSettingsClick}
+          title="Settings"
+          aria-label="Settings"
+          className="p-2 rounded-full border border-border bg-card text-foreground-subtle hover:text-foreground hover:bg-subtle shadow-2xs transition-all cursor-pointer flex items-center justify-center"
         >
-          <Key className="w-3.5 h-3.5 text-foreground-subtle" />
-          <span className="hidden sm:inline">
-            {apiKeyConfigured ? "API Ready" : "API Key"}
-          </span>
+          <Settings className="w-3.5 h-3.5" />
         </button>
       )}
 
-      {/* Export .theseus button */}
+      {/* Export .theseus button (icon-only on both desktop and mobile) */}
       {onExport && (
         <button
           type="button"
           onClick={onExport}
           title="Export as .theseus (Ctrl+Shift+S)"
-          className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-full border border-border bg-card hover:bg-subtle text-foreground-subtle text-xs font-normal shadow-2xs hover:border-border transition-all font-manrope cursor-pointer"
+          aria-label="Export as .theseus"
+          className="p-2 rounded-full border border-border bg-card hover:bg-subtle text-foreground-subtle hover:text-foreground shadow-2xs transition-all cursor-pointer flex items-center justify-center"
         >
-          <Download className="w-3.5 h-3.5 text-foreground-subtle" />
-          <span className="hidden sm:inline">Export .theseus</span>
+          <Download className="w-3.5 h-3.5" />
         </button>
       )}
     </>
