@@ -6,9 +6,6 @@ import {
   Edit3,
   X,
   ArrowLeft,
-  Loader2,
-  Copy,
-  Check,
   Maximize2,
   Minimize2,
   BookOpen,
@@ -18,6 +15,7 @@ import {
 } from "lucide-react";
 import { SyllabusItem, TopicStatus } from "@/types/syllabus";
 import { TopicStatusMenu } from "./TopicStatusMenu";
+import { AiNotesMenu } from "./AiNotesMenu";
 
 export interface NoteEditorHeaderProps {
   selectedTopic: SyllabusItem;
@@ -106,7 +104,7 @@ export const NoteEditorHeader: React.FC<NoteEditorHeaderProps> = ({
 
     {/* Centered Topic Title: Click to Rename inline */}
     {isEditingTitle ? (
-      <div className="absolute left-1/2 -translate-x-1/2 max-w-[50%] xs:max-w-[55%] w-full flex items-center justify-center z-10">
+      <div className="flex-1 min-w-0 sm:flex-none sm:absolute sm:left-1/2 sm:-translate-x-1/2 sm:max-w-[55%] sm:w-full flex items-center justify-center z-10">
         <input
           ref={titleInputRef}
           type="text"
@@ -128,7 +126,7 @@ export const NoteEditorHeader: React.FC<NoteEditorHeaderProps> = ({
         />
       </div>
     ) : (
-      <div className="absolute left-1/2 -translate-x-1/2 max-w-[36%] xs:max-w-[42%] sm:max-w-[50%] flex items-center justify-center">
+      <div className="flex-1 min-w-0 sm:flex-none sm:absolute sm:left-1/2 sm:-translate-x-1/2 sm:max-w-[50%] flex items-center justify-center">
         <button
           type="button"
           onClick={onStartEditTitle}
@@ -232,41 +230,15 @@ export const NoteEditorHeader: React.FC<NoteEditorHeaderProps> = ({
         </div>
       )}
 
-      {/* AI Notes Button: Hidden in Reading Mode */}
+      {/* AI Notes Menu Button: Hidden in Reading Mode */}
       {!isReadingMode && (
-        <div className="inline-flex items-center rounded-full bg-linear-to-r from-green-600 to-emerald-600 text-white shadow-2xs hover:shadow-2xs transition-all overflow-hidden text-xs font-medium whitespace-nowrap shrink-0">
-          <button
-            type="button"
-            onClick={onAiGenerateNotes}
-            disabled={isAiGenerating}
-            className="flex items-center gap-1.5 pl-3 pr-2.5 py-1 hover:bg-black/10 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-            title="Generate comprehensive study notes with AI"
-          >
-            {isAiGenerating ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
-                <span className="hidden xs:inline">Generating...</span>
-              </>
-            ) : (
-              <span className="whitespace-nowrap">AI Notes</span>
-            )}
-          </button>
-          <div className="w-px h-3.5 bg-white/25 shrink-0" />
-          <button
-            type="button"
-            onClick={onCopyNotePrompt}
-            className="flex items-center justify-center px-2 py-1 hover:bg-black/10 transition-colors cursor-pointer shrink-0"
-            title={
-              hasCopiedNotePrompt ? "Prompt Copied" : "Copy study note prompt"
-            }
-          >
-            {hasCopiedNotePrompt ? (
-              <Check className="w-3.5 h-3.5 text-white" />
-            ) : (
-              <Copy className="w-3.5 h-3.5 text-white" />
-            )}
-          </button>
-        </div>
+        <AiNotesMenu
+          topicId={selectedTopic.id}
+          isAiGenerating={isAiGenerating}
+          hasCopiedNotePrompt={hasCopiedNotePrompt}
+          onAiGenerateNotes={onAiGenerateNotes}
+          onCopyNotePrompt={onCopyNotePrompt}
+        />
       )}
 
       {/* Reading Mode Toggle Button */}
