@@ -25,6 +25,7 @@ export interface SettingsSidebarProps {
   getCachedNotes: () => Map<string, TopicNote>;
   onFlushActiveEditor: () => void;
   onSelectGlobalResult: (topicId: string, query: string) => void;
+  onClearGlobalHighlight?: () => void;
   onOpenFindReplace: () => void;
   canFindReplace: boolean;
   onOpenApiKey: () => void;
@@ -39,6 +40,7 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
   getCachedNotes,
   onFlushActiveEditor,
   onSelectGlobalResult,
+  onClearGlobalHighlight,
   onOpenFindReplace,
   canFindReplace,
   onOpenApiKey,
@@ -153,7 +155,13 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
                 ref={searchInputRef}
                 type="text"
                 value={globalQuery}
-                onChange={(e) => setGlobalQuery(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setGlobalQuery(next);
+                  if (!next.trim()) {
+                    onClearGlobalHighlight?.();
+                  }
+                }}
                 placeholder="Search all notes..."
                 aria-label="Search all notes"
                 className="w-full pl-8 pr-8 py-1.5 text-xs bg-subtle border border-border rounded-lg text-foreground placeholder-muted-foreground outline-hidden focus:border-accent font-manrope"
@@ -161,7 +169,10 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
               {globalQuery && (
                 <button
                   type="button"
-                  onClick={() => setGlobalQuery("")}
+                  onClick={() => {
+                    setGlobalQuery("");
+                    onClearGlobalHighlight?.();
+                  }}
                   aria-label="Clear global search"
                   className="absolute right-2 p-0.5 text-muted-foreground hover:text-foreground rounded cursor-pointer"
                 >
@@ -191,7 +202,6 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
                           result.topicId,
                           globalQuery.trim(),
                         );
-                        onClose();
                       }}
                       className="w-full text-left px-2.5 py-2 rounded-lg border border-transparent hover:border-border hover:bg-subtle transition-colors cursor-pointer space-y-0.5"
                     >

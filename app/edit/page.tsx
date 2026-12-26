@@ -66,6 +66,7 @@ export default function EditPage() {
   const activeEditorFlushRef = useRef<(() => void) | null>(null);
   const [editorSearchQuery, setEditorSearchQuery] = useState<string>("");
   const [findReplaceQuery, setFindReplaceQuery] = useState<string>("");
+  const [globalHighlightQuery, setGlobalHighlightQuery] = useState<string>("");
   const [searchMatchInfo, setSearchMatchInfo] = useState<{
     current: number;
     total: number;
@@ -719,9 +720,16 @@ export default function EditPage() {
           fileName={syllabus.fileName}
           onFileNameChange={handleFileNameChange}
           searchQuery={editorSearchQuery}
-          onSearchChange={setEditorSearchQuery}
+          onSearchChange={(q) => {
+            setEditorSearchQuery(q);
+            if (globalHighlightQuery) {
+              setGlobalHighlightQuery("");
+            }
+          }}
           searchPlaceholder="Search in note..."
-          searchMatchInfo={isFindReplaceOpen ? null : searchMatchInfo}
+          searchMatchInfo={
+            isFindReplaceOpen || !editorSearchQuery ? null : searchMatchInfo
+          }
           onFindNext={() => searchActionsRef.current?.findNext()}
           onFindPrev={() => searchActionsRef.current?.findPrev()}
           onExport={() => {
@@ -800,6 +808,7 @@ export default function EditPage() {
                 if (activeEditorFlushRef.current) {
                   activeEditorFlushRef.current();
                 }
+                setGlobalHighlightQuery("");
                 setSelectedTopicId(topic.id);
                 setMobileTab("editor");
               }}
@@ -874,6 +883,11 @@ export default function EditPage() {
           {/* Right Pane: Main Note Editor Card */}
           <div
             data-editor-pane="true"
+            onPointerDownCapture={() => {
+              if (globalHighlightQuery) {
+                setGlobalHighlightQuery("");
+              }
+            }}
             onClickCapture={() => setActivePanel("editor")}
             onFocusCapture={() => setActivePanel("editor")}
             className={`flex-1 bg-card rounded-2xl md:rounded-[26px] border ${
@@ -893,6 +907,7 @@ export default function EditPage() {
               onSaveNote={handleSaveNote}
               onUpdateStatus={handleUpdateStatus}
               onClose={() => {
+                setGlobalHighlightQuery("");
                 setSelectedTopicId("");
                 setMobileTab("tree");
               }}
@@ -901,10 +916,20 @@ export default function EditPage() {
               onRenameTopic={handleRenameTopic}
               onBackToTree={() => setMobileTab("tree")}
               isActive={activePanel === "editor"}
-              searchQuery={isFindReplaceOpen ? findReplaceQuery : editorSearchQuery}
-              onSearchChange={
-                isFindReplaceOpen ? setFindReplaceQuery : setEditorSearchQuery
+              searchQuery={
+                isFindReplaceOpen
+                  ? findReplaceQuery
+                  : editorSearchQuery || globalHighlightQuery
               }
+              onSearchChange={(q) => {
+                if (isFindReplaceOpen) {
+                  setFindReplaceQuery(q);
+                } else if (editorSearchQuery) {
+                  setEditorSearchQuery(q);
+                } else {
+                  setGlobalHighlightQuery(q);
+                }
+              }}
               onSearchMatchChange={setSearchMatchInfo}
               onRegisterSearchActions={(actions) => {
                 searchActionsRef.current = actions;
@@ -915,6 +940,7 @@ export default function EditPage() {
               syllabusItems={syllabus.items}
               onSelectTopicById={(topicId) => {
                 activeEditorFlushRef.current?.();
+                setGlobalHighlightQuery("");
                 setSelectedTopicId(topicId);
                 setMobileTab("editor");
               }}
@@ -947,7 +973,10 @@ export default function EditPage() {
         {/* Settings Sidebar */}
         <SettingsSidebar
           isOpen={isSettingsOpen}
-          onClose={() => setIsSettingsOpen(false)}
+          onClose={() => {
+            setIsSettingsOpen(false);
+            setGlobalHighlightQuery("");
+          }}
           syllabusId={syllabus.id}
           syllabusItems={syllabus.items}
           getCachedNotes={() => noteCacheRef.current}
@@ -957,10 +986,14 @@ export default function EditPage() {
             setSelectedTopicId(topicId);
             setMobileTab("editor");
             setActivePanel("editor");
-            setEditorSearchQuery(query);
+            setGlobalHighlightQuery(query);
             setIsSettingsOpen(false);
           }}
-          onOpenFindReplace={() => setIsFindReplaceOpen(true)}
+          onClearGlobalHighlight={() => setGlobalHighlightQuery("")}
+          onOpenFindReplace={() => {
+            setGlobalHighlightQuery("");
+            setIsFindReplaceOpen(true);
+          }}
           canFindReplace={Boolean(selectedTopic?.hasNote)}
           onOpenApiKey={() => setIsApiKeyModalOpen(true)}
           apiKeyConfigured={Boolean(apiKey)}
