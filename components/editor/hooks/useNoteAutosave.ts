@@ -84,6 +84,7 @@ export function useNoteAutosave({
         {
           content: markdown,
           subComments: undefined,
+          anchoredComments: undefined,
         },
       ),
       { createIfMissing: false },
@@ -167,6 +168,7 @@ export function useNoteAutosave({
           {
             content: updatedMarkdown,
             subComments: undefined,
+            anchoredComments: undefined,
           },
         ),
         { createIfMissing: false },
@@ -194,6 +196,7 @@ export function useNoteAutosave({
           {
             content: updatedContent,
             subComments: undefined,
+            anchoredComments: undefined,
           },
         ),
         { createIfMissing },

@@ -8,12 +8,24 @@ export interface NoteComment {
   imageUrl?: string;
 }
 
+export interface AnchoredComment {
+  id: string;
+  targetType: string;
+  anchorText: string;
+  anchorSrc?: string;
+  occurrence?: number;
+  text: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface TopicNote {
   id: string;
   title: string;
   content: string;
   imageUrl?: string;
   subComments?: NoteComment[];
+  anchoredComments?: AnchoredComment[];
   updatedAt: string;
 }
 

@@ -90,6 +90,7 @@ export function buildTopicNote(
     title: topic.title,
     content: topic.note?.content || "",
     subComments: topic.note?.subComments,
+    anchoredComments: topic.note?.anchoredComments,
     updatedAt: formatNoteTimestamp(true),
     ...overrides,
   };

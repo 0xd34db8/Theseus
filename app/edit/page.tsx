@@ -513,6 +513,10 @@ export default function EditPage() {
           note.subComments !== undefined
             ? note.subComments
             : existing?.subComments,
+        anchoredComments:
+          note.anchoredComments !== undefined
+            ? note.anchoredComments
+            : existing?.anchoredComments,
         updatedAt: note.updatedAt || existing?.updatedAt || "",
       };
 

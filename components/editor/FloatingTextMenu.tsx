@@ -24,11 +24,13 @@ import {
   Superscript as SuperscriptIcon,
   Copy,
   ArrowLeft,
+  MessageSquarePlus,
 } from "lucide-react";
 
 export interface FloatingTextMenuProps {
   editor: Editor | null;
   isReadingMode?: boolean;
+  onAddComment?: () => void;
 }
 
 interface MenuPosition {
@@ -150,6 +152,7 @@ const TURN_INTO_OPTIONS = [
 export const FloatingTextMenu: React.FC<FloatingTextMenuProps> = ({
   editor,
   isReadingMode = false,
+  onAddComment,
 }) => {
   const [isVisible, setIsVisible] = useState(false);
   const [menuPosition, setMenuPosition] = useState<MenuPosition | null>(null);
@@ -477,23 +480,44 @@ export const FloatingTextMenu: React.FC<FloatingTextMenuProps> = ({
       ) : (
         /* View 3: Main Notion-Style Context Menu */
         <>
-          {/* Row 1: Block Type / "Turn into" Dropdown Trigger */}
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setIsTurnIntoOpen(!isTurnIntoOpen)}
-            className="w-full px-2 py-1 flex items-center justify-between rounded-lg hover:bg-subtle text-xs font-medium cursor-pointer transition-colors text-foreground"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <BlockIcon className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-              <span className="truncate">{blockType.label}</span>
-            </div>
-            <ChevronRight
-              className={`w-3.5 h-3.5 text-muted-foreground shrink-0 transition-transform duration-150 ${
-                isTurnIntoOpen ? "rotate-90" : ""
-              }`}
-            />
-          </button>
+          {/* Row 1: Block Type / "Turn into" Dropdown Trigger + Comment Action */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setIsTurnIntoOpen(!isTurnIntoOpen)}
+              className="flex-1 min-w-0 px-2 py-1 flex items-center justify-between rounded-lg hover:bg-subtle text-xs font-medium cursor-pointer transition-colors text-foreground"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <BlockIcon className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                <span className="truncate">{blockType.label}</span>
+              </div>
+              <ChevronRight
+                className={`w-3.5 h-3.5 text-muted-foreground shrink-0 transition-transform duration-150 ${
+                  isTurnIntoOpen ? "rotate-90" : ""
+                }`}
+              />
+            </button>
+            {onAddComment && (
+              <button
+                type="button"
+                data-comment-trigger="true"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  onAddComment();
+                  setIsVisible(false);
+                  setIsTurnIntoOpen(false);
+                  setIsLinkInputOpen(false);
+                  setIsMoreOpen(false);
+                }}
+                className="w-7 h-7 flex items-center justify-center rounded-lg text-foreground-subtle hover:text-foreground hover:bg-subtle transition-colors cursor-pointer shrink-0"
+                title="Comment"
+                aria-label="Comment"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
 
           {/* Submenu: Turn into Options */}
           {isTurnIntoOpen ? (

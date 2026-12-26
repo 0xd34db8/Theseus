@@ -1,7 +1,12 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { SyllabusItem, TopicNote, TopicStatus } from "@/types/syllabus";
+import {
+  AnchoredComment,
+  SyllabusItem,
+  TopicNote,
+  TopicStatus,
+} from "@/types/syllabus";
 import { ApiKeyModal } from "@/components/modals/ApiKeyModal";
 import { buildTopicNote } from "@/lib/syllabusUtils";
 import { copyImageToClipboard, matchCopiedImageMeta } from "@/lib/assets";
@@ -25,6 +30,10 @@ import { EditorToolbar } from "./EditorToolbar";
 import { FloatingTextMenu } from "./FloatingTextMenu";
 import { TableMenu } from "./TableMenu";
 import { BlockHandle } from "./BlockHandle";
+import {
+  BlockComments,
+  type OpenCommentRequest,
+} from "./BlockComments";
 import { TopicMentionMenu } from "./TopicMentionMenu";
 import { SectionTracker } from "./SectionTracker";
 import { EmptyNoteView } from "./EmptyNoteView";
@@ -146,6 +155,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     !(activeNote?.content && activeNote.content.trim().length > 0),
   );
   const [isComposing, setIsComposing] = useState<boolean>(false);
+  const [commentOpenRequest, setCommentOpenRequest] =
+    useState<OpenCommentRequest | null>(null);
 
   // Fullscreen toggle
   const toggleFullscreen = () => {
@@ -207,6 +218,32 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     clearPendingSaveTimer,
     handleImmediateSave,
   });
+
+  const handleSaveAnchoredComments = (nextComments: AnchoredComment[]) => {
+    const topic = selectedTopicRef.current;
+    if (!topic) return;
+    const currentMarkdown =
+      editorRef.current && !editorRef.current.isDestroyed
+        ? getEditorMarkdown(editorRef.current)
+        : latestMarkdownRef.current;
+    latestMarkdownRef.current = currentMarkdown;
+    onSaveNote(
+      topic.id,
+      buildTopicNote(
+        {
+          id: topic.id,
+          title: topic.title,
+          note: activeNoteRef.current || undefined,
+        },
+        {
+          content: currentMarkdown,
+          anchoredComments: nextComments,
+          subComments: undefined,
+        },
+      ),
+      { createIfMissing: true },
+    );
+  };
 
   const handleClose = () => {
     flushSaveRef.current();
@@ -951,10 +988,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             ref={editorWrapperRef}
             className={
               isReadingMode
-                ? "max-w-3xl mx-auto w-full py-2 sm:py-4"
+                ? `relative max-w-3xl mx-auto w-full py-2 sm:py-4 ${
+                    (activeNote?.anchoredComments?.length ?? 0) > 0 ? "pr-11" : ""
+                  }`
                 : isFullscreen
-                  ? "relative max-w-4xl mx-auto w-full pl-16 sm:pl-[4.5rem]"
-                  : "relative w-full pl-16 sm:pl-[4.5rem]"
+                  ? "relative max-w-4xl mx-auto w-full pl-16 sm:pl-[4.5rem] pr-11"
+                  : "relative w-full pl-16 sm:pl-[4.5rem] pr-11"
             }
           >
             {!isReadingMode && (
@@ -964,12 +1003,38 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 scrollContainerRef={editorScrollRef}
               />
             )}
+            <BlockComments
+              editor={editor}
+              wrapperRef={editorWrapperRef}
+              scrollContainerRef={editorScrollRef}
+              comments={activeNote?.anchoredComments || []}
+              onChangeComments={handleSaveAnchoredComments}
+              isReadingMode={isReadingMode}
+              openRequest={commentOpenRequest}
+            />
             <EditorContent editor={editor} />
             {!isReadingMode &&
               !isLoadingNote &&
               isEditorEmpty &&
               !isComposing && <MarkdownShortcutHints />}
-            <FloatingTextMenu editor={editor} isReadingMode={isReadingMode} />
+            <FloatingTextMenu
+              editor={editor}
+              isReadingMode={isReadingMode}
+              onAddComment={() => {
+                if (!editor) return;
+                const { from, to } = editor.state.selection;
+                const selectedText = editor.state.doc.textBetween(
+                  from,
+                  to,
+                  " ",
+                );
+                setCommentOpenRequest({
+                  pos: from,
+                  anchorText: selectedText.trim() || undefined,
+                  nonce: Date.now(),
+                });
+              }}
+            />
             <TableMenu editor={editor} isReadingMode={isReadingMode} />
             <TopicMentionMenu
               editor={editor}
