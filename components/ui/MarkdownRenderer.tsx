@@ -9,6 +9,7 @@ import { YouTubeEmbed } from "@/components/ui/YouTubeEmbed";
 import { sanitizeLatex } from "@/components/editor/MathNode";
 import { isAssetUri } from "@/lib/assets";
 import { useResolvedAssetUrl } from "@/components/editor/SyllabusAssetContext";
+import { BraceGlyph } from "@/components/editor/BraceGroupNode";
 
 interface MarkdownRendererProps {
   content: string;
@@ -405,8 +406,178 @@ function transformInlineChildren(
   return rootChildren;
 }
 
+const SIMPLE_BLOCK_TAGS = new Set([
+  "ul",
+  "ol",
+  "li",
+  "p",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "blockquote",
+]);
+
+function parseSafeBlockHtml(html: string): any[] {
+  const tokenRegex = /(<\/?[a-zA-Z][a-zA-Z0-9-]*\b[^>]*\/?>)/g;
+  const parts = html.split(tokenRegex).filter((p) => p.length > 0);
+  type Frame = { tagName: string; properties: Record<string, any>; children: any[] };
+  const rootChildren: any[] = [];
+  const stack: Frame[] = [];
+
+  const append = (node: any) => {
+    if (stack.length > 0) stack[stack.length - 1].children.push(node);
+    else rootChildren.push(node);
+  };
+
+  for (const part of parts) {
+    if (part.startsWith("<") && part.endsWith(">")) {
+      const closeMatch = part.trim().match(/^<\/([a-zA-Z][a-zA-Z0-9]*)\s*>$/);
+      if (closeMatch) {
+        const closeTag = closeMatch[1].toLowerCase();
+        if (SIMPLE_BLOCK_TAGS.has(closeTag)) {
+          const matchIdx = stack.findLastIndex((f) => f.tagName === closeTag);
+          if (matchIdx !== -1) {
+            while (stack.length - 1 > matchIdx) {
+              const unclosed = stack.pop()!;
+              append({
+                type: "element",
+                tagName: unclosed.tagName,
+                properties: unclosed.properties,
+                children: unclosed.children,
+              });
+            }
+            const frame = stack.pop()!;
+            append({
+              type: "element",
+              tagName: frame.tagName,
+              properties: frame.properties,
+              children: frame.children,
+            });
+            continue;
+          }
+        }
+        append({ type: "raw", value: part });
+        continue;
+      }
+
+      const openMatch = part.trim().match(/^<([a-zA-Z][a-zA-Z0-9]*)\b([\s\S]*?)>$/);
+      if (openMatch) {
+        const openTag = openMatch[1].toLowerCase();
+        if (SIMPLE_BLOCK_TAGS.has(openTag)) {
+          const attrs = parseTagAttrs(openMatch[2]);
+          const properties: Record<string, any> = {};
+          const align = extractSafeAlign(attrs);
+          if (align) properties.style = `text-align: ${align}`;
+          stack.push({ tagName: openTag, properties, children: [] });
+          continue;
+        }
+      }
+      append({ type: "raw", value: part });
+    } else {
+      append({ type: "text", value: decodeBasicEntities(part) });
+    }
+  }
+
+  while (stack.length > 0) {
+    const unclosed = stack.pop()!;
+    const target =
+      stack.length > 0 ? stack[stack.length - 1].children : rootChildren;
+    target.push({
+      type: "element",
+      tagName: unclosed.tagName,
+      properties: unclosed.properties,
+      children: unclosed.children,
+    });
+  }
+
+  const normalizeInline = (nodes: any[]): any[] =>
+    nodes.map((node) => {
+      if (node.type === "element" && Array.isArray(node.children)) {
+        const hasBlockChild = node.children.some(
+          (c: any) => c.type === "element" && SIMPLE_BLOCK_TAGS.has(c.tagName),
+        );
+        return {
+          ...node,
+          children: hasBlockChild
+            ? normalizeInline(node.children)
+            : transformInlineChildren(node.children, true),
+        };
+      }
+      return node;
+    });
+
+  return normalizeInline(rootChildren);
+}
+
+function tryTransformBraceGroupRaw(trimmed: string): any | null {
+  const outerMatch = trimmed.match(
+    /^<div\b([^>]*)>([\s\S]*)<\/div>$/i,
+  );
+  if (!outerMatch) return null;
+  const outerAttrs = parseTagAttrs(outerMatch[1]);
+  if (outerAttrs["data-type"]?.toLowerCase() !== "bracegroup") return null;
+
+  const inner = outerMatch[2];
+  const sections: Record<string, string> = {};
+  const divTagRegex = /<\/?div\b[^>]*>/gi;
+  let depth = 0;
+  let currentType: string | null = null;
+  let contentStart = 0;
+  let tagMatch: RegExpExecArray | null;
+
+  while ((tagMatch = divTagRegex.exec(inner)) !== null) {
+    const tag = tagMatch[0];
+    const isClose = /^<\/div/i.test(tag);
+    if (!isClose) {
+      if (depth === 0) {
+        const attrMatch = tag.match(/^<div\b([^>]*)>$/i);
+        const attrs = attrMatch ? parseTagAttrs(attrMatch[1]) : {};
+        currentType = attrs["data-type"]?.toLowerCase() || null;
+        contentStart = tagMatch.index + tag.length;
+      }
+      depth++;
+    } else {
+      depth--;
+      if (depth === 0 && currentType) {
+        sections[currentType] = inner.slice(contentStart, tagMatch.index);
+        currentType = null;
+      }
+    }
+  }
+
+  const contentHtml = sections["bracegroupcontent"] ?? "";
+  const labelHtml = sections["bracegrouplabel"] ?? "";
+
+  return {
+    type: "element",
+    tagName: "div",
+    properties: { "data-theseus-brace": "group" },
+    children: [
+      {
+        type: "element",
+        tagName: "div",
+        properties: { "data-theseus-brace": "content" },
+        children: parseSafeBlockHtml(contentHtml),
+      },
+      {
+        type: "element",
+        tagName: "div",
+        properties: { "data-theseus-brace": "label" },
+        children: parseSafeInlineHtml(labelHtml),
+      },
+    ],
+  };
+}
+
 function tryTransformBlockRaw(rawValue: string): any | null {
   const trimmed = rawValue.trim();
+
+  // Standalone brace group (<div data-type="braceGroup">...</div>)
+  const braceGroupEl = tryTransformBraceGroupRaw(trimmed);
+  if (braceGroupEl) return braceGroupEl;
 
   // Standalone resized/aligned <img>
   const safeImg = parseSafeImgRaw(trimmed);
@@ -666,6 +837,24 @@ const customComponents: Components = {
       {children}
     </mark>
   ),
+  div: ({ children, ...props }: any) => {
+    const braceRole = props["data-theseus-brace"];
+    if (braceRole === "group") {
+      return (
+        <div className="theseus-brace-group">
+          {children}
+          <BraceGlyph />
+        </div>
+      );
+    }
+    if (braceRole === "content") {
+      return <div className="theseus-brace-content">{children}</div>;
+    }
+    if (braceRole === "label") {
+      return <div className="theseus-brace-label">{children}</div>;
+    }
+    return <div {...props}>{children}</div>;
+  },
   span: ({ children, style, ...props }: any) => {
     const mathKind = props["data-theseus-math"];
     if (mathKind === "block" || mathKind === "inline") {

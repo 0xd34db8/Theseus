@@ -44,6 +44,11 @@ import {
   CustomHighlight,
   CustomFontSize,
 } from "./extensions/formattingMarks";
+import {
+  BraceGroup,
+  BraceGroupContent,
+  BraceGroupLabel,
+} from "./extensions/braceGroup";
 
 export {
   MathNode,
@@ -76,6 +81,9 @@ export {
   CustomHighlight,
   CustomFontSize,
   CustomShortcuts,
+  BraceGroup,
+  BraceGroupContent,
+  BraceGroupLabel,
 };
 
 /**
@@ -172,6 +180,9 @@ export function createTipTapExtensions(
       transformCopiedText: true,
     }),
     CustomShortcuts,
+    BraceGroup,
+    BraceGroupContent,
+    BraceGroupLabel,
     SectionCollapse,
     TopicMention,
   ];

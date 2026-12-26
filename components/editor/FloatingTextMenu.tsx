@@ -56,6 +56,22 @@ function SqrtXIcon({ className }: { className?: string }) {
   );
 }
 
+function BraceGroupIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className || "w-3.5 h-3.5"}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 2.5C7.2 2.5 8 3.6 8 5.2v1.3c0 1 .9 1.5 2.2 1.5-1.3 0-2.2.5-2.2 1.5v1.3c0 1.6-.8 2.7-3 2.7" />
+    </svg>
+  );
+}
+
 function ClearFormattingIcon({ className }: { className?: string }) {
   return (
     <span
@@ -122,6 +138,12 @@ const TURN_INTO_OPTIONS = [
     icon: Code2,
     isActive: (ed: Editor) => ed.isActive("codeBlock"),
     action: (ed: Editor) => ed.chain().focus().toggleCodeBlock().run(),
+  },
+  {
+    label: "Brace Group",
+    icon: BraceGroupIcon,
+    isActive: (ed: Editor) => ed.isActive("braceGroup"),
+    action: (ed: Editor) => (ed.chain().focus() as any).wrapInBraceGroup().run(),
   },
 ];
 
@@ -642,6 +664,25 @@ export const FloatingTextMenu: React.FC<FloatingTextMenuProps> = ({
                 >
                   <SqrtXIcon className="w-3.5 h-3.5" />
                 </button>
+
+                {/* }: Brace Group */}
+                {!editor.isActive("codeBlock") &&
+                  !editor.isActive("braceGroup") && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        (editor.chain().focus() as any)
+                          .wrapInBraceGroup()
+                          .run();
+                      }}
+                      className={btnClass(false)}
+                      title="Group with brace }"
+                      aria-label="Group with brace"
+                    >
+                      <BraceGroupIcon className="w-3.5 h-3.5" />
+                    </button>
+                  )}
 
                 {/* ···: More Options */}
                 <button
